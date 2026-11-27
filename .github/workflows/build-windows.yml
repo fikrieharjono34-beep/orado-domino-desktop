@@ -55,7 +55,12 @@ jobs:
               print(f"Generated assets/{filename}")
 
       - name: Build Windows Desktop Executable
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: "utf-8"
         run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          chcp 65001
           1..10 | ForEach-Object { "y" } | flet build windows --verbose --project "SkorDominoORADO" --product "ORADO Domino 101" --org "id.oradocirebon.domino" --build-version "2026.1.0"
 
       - name: Upload Windows App Artifact

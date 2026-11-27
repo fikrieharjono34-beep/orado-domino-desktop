@@ -1,1 +1,65 @@
+name: Build ORADO Domino 101 Windows Desktop (.exe)
 
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "main.py"
+      - ".github/workflows/build-windows.yml"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install gTTS
+
+      - name: Generate Indonesian Referee Voice Assets
+        shell: python
+        run: |
+          import os
+          from gtts import gTTS
+
+          os.makedirs("assets", exist_ok=True)
+          voices = {
+              "voice_ringan.mp3": "Pelanggaran ringan.",
+              "voice_penalti_11.mp3": "Penalti sebelas poin.",
+              "voice_penalti_25.mp3": "Penalti dua puluh lima poin.",
+              "voice_pass_palsu_50.mp3": "Pass palsu, penalti lima puluh poin.",
+              "voice_pass_palsu_kalah.mp3": "Pass palsu sisa tiga batu, lawan kalah set.",
+              "voice_apollo.mp3": "Apollo! Menang dua set sekaligus!",
+              "voice_7balak.mp3": "Tujuh balak! Sah seratus satu!",
+              "voice_2x.mp3": "Dua kali ujung sama.",
+              "voice_balak50.mp3": "Balak sempurna, tambah lima puluh.",
+              "voice_beradu.mp3": "Batu beradu, hitung semua sisa mata.",
+              "voice_beradu_menang.mp3": "Batu beradu menang, tambah semua sisa mata.",
+              "voice_beradu_kalah.mp3": "Batu beradu kalah, semua sisa mata dikali dua untuk lawan.",
+              "voice_beradu_seri.mp3": "Batu beradu seri, semua sisa mata untuk lawan.",
+          }
+
+          for filename, text in voices.items():
+              tts = gTTS(text=text, lang="id", slow=False)
+              tts.save(f"assets/{filename}")
+              print(f"Generated assets/{filename}")
+
+      - name: Build Windows Desktop Executable
+        run: |
+          flet build windows --verbose --project "SkorDominoORADO" --product "ORADO Domino 101" --org "id.oradocirebon.domino" --build-version "2026.1.0"
+
+      - name: Upload Windows App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkorDominoORADO-2026-Windows-x64
+          path: build/windows

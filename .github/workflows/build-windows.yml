@@ -56,7 +56,7 @@ jobs:
 
       - name: Build Windows Desktop Executable
         run: |
-          flet build windows --verbose --project "SkorDominoORADO" --product "ORADO Domino 101" --org "id.oradocirebon.domino" --build-version "2026.1.0"
+          1..10 | ForEach-Object { "y" } | flet build windows --verbose --project "SkorDominoORADO" --product "ORADO Domino 101" --org "id.oradocirebon.domino" --build-version "2026.1.0"
 
       - name: Upload Windows App Artifact
         uses: actions/upload-artifact@v4

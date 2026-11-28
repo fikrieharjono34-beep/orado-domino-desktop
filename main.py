@@ -127,7 +127,7 @@ def _brass_wave(freq: float, t: float) -> float:
 
 
 def build_chime_sfx() -> dict[str, str]:
-    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_chimes_v9_wide")
+    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_chimes_v11_dispute_lock")
     os.makedirs(sfx_dir, exist_ok=True)
     sr = 44100
     rng = random.Random(101)
@@ -388,9 +388,10 @@ def main(page: ft.Page):
         "task_started": False,
     }
 
+    typing_active = [False]
     saved_matches: list[dict] = []
 
-    STORAGE_KEY = "orado_domino_101_state_v7"
+    STORAGE_KEY = "orado_domino_101_state_v8"
     ARCHIVE_KEY = "orado_domino_101_saved_matches_v1"
 
     def load_state():
@@ -421,6 +422,24 @@ def main(page: ft.Page):
 
     if "sound_mode" not in state:
         state["sound_mode"] = "all" if state.get("sound_on", True) else "mute"
+
+    def bind_typing_guard(tf: ft.TextField):
+        orig_focus = tf.on_focus
+        orig_blur = tf.on_blur
+
+        def _on_focus(ev):
+            typing_active[0] = True
+            if orig_focus:
+                orig_focus(ev)
+
+        def _on_blur(ev):
+            typing_active[0] = False
+            if orig_blur:
+                orig_blur(ev)
+
+        tf.on_focus = _on_focus
+        tf.on_blur = _on_blur
+        return tf
 
     def is_match_locked() -> bool:
         return (
@@ -570,6 +589,7 @@ def main(page: ft.Page):
 
     # --- HELPER DIALOG & CLIPBOARD ---
     def open_dialog(dlg: ft.AlertDialog):
+        typing_active[0] = False
         try:
             if hasattr(page, "show_dialog"):
                 page.show_dialog(dlg)
@@ -585,6 +605,7 @@ def main(page: ft.Page):
             page.update()
 
     def close_dialog(dlg: ft.AlertDialog):
+        typing_active[0] = False
         try:
             if hasattr(page, "pop_dialog"):
                 page.pop_dialog()
@@ -599,7 +620,7 @@ def main(page: ft.Page):
 
     def show_toast(msg: str):
         try:
-            sb = ft.SnackBar(content=ft.Text(msg, color=TEXT_PRIMARY), bgcolor=CARD_ACTIVE, duration=2800)
+            sb = ft.SnackBar(content=ft.Text(msg, color=TEXT_PRIMARY), bgcolor=CARD_ACTIVE, duration=3000)
             if hasattr(page, "show_snack_bar"):
                 page.show_snack_bar(sb)
             else:
@@ -638,11 +659,11 @@ def main(page: ft.Page):
             ("Pasal 1b • Pergantian Pemain", "Pergantian pemain cadangan hanya sah dilakukan di antara pergantian Set dan wajib dicatat wasit."),
             ("Pasal 7b • Tukar Tempat Duduk", "Tim dapat meminta tukar posisi duduk pada pergantian Set atas persetujuan wasit."),
             ("Pasal 8c • Shuffle Ulang (5 / 6 Balak)", "Jika pemain memegang 5 atau 6 kartu balak saat pembagian awal, berhak mengajukan kocok ulang sebelum batu pertama turun."),
-            ("Pasal 8e • 7 Balak / 1 Seri Lengkap", "Pemain yang memegang 7 balak lengkap langsung memenangkan Set dengan skor digenapkan ke 101 (tidak berlaku bonus Apollo)."),
-            ("Pasal 10 & 14 • Pelanggaran Ringan & Berat", "• Ringan (2x = 1 Berat / +11): Batu jatuh/terbuka, memberi kode/bicara ke partner, salah susun.\n• Berat (+11): Melewati batas waktu 30 detik.\n• Berat (+25): Salah buang batu / mendahului giliran.\n• Akumulasi 3x Pelanggaran Berat = DISKUALIFIKASI (Lawan Menang Match)."),
+            ("Pasal 8e • 7 Balak / 1 Seri Lengkap", "Pemain yang memegang 7 balak lengkap langsung memenangkan Set dengan skor digenapkan ke 101 (+1 Set normal; TIDAK berlaku bonus Apollo)."),
+            ("Pasal 10 & 14 • Pelanggaran Ringan & Berat", "• Ringan (2x = 1 Berat / +11 ke lawan): Batu jatuh/terbuka, kode/bicara ke partner, salah susun.\n• Berat (+11 ke lawan): Melewati batas waktu 30 detik.\n• Berat (+25 ke lawan): Salah buang batu / mendahului giliran.\n• Akumulasi 3x Pelanggaran Berat = DISKUALIFIKASI (Lawan Menang Match)."),
             ("Pasal 10e.2 • Pass Palsu (Sisa Batu)", "• Sisa ≥ 4 batu: Penalti +50 poin untuk lawan & ronde berakhir.\n• Sisa ≤ 3 batu: Lawan langsung menang Set (skor <51 digenapkan 101, atau skor ≥51 ditambah +75)."),
             ("Pasal 11 • Format Pertandingan", "Babak penyisihan menggunakan sistem Best of 3 (BO3 / 2 Set menang), babak Final menggunakan Best of 5 (BO5 / 3 Set menang)."),
-            ("Pasal 12d • Kemenangan APOLLO (+2 Set)", "Jika sebuah tim mencapai 101+ poin sementara skor lawan masih 0 (dan bukan dari Ronde 1 / 7 Balak), tim pemenang langsung memperoleh +2 Set sekaligus."),
+            ("Pasal 12d • Kemenangan APOLLO (+2 Set)", "Berlaku HANYA jika sebuah tim mencapai 101+ poin sementara skor lawan masih 0 (dan bukan dari 7 Balak / Ronde 1), sehingga tim pemenang memperoleh +2 Set sekaligus."),
             ("Aturan Batu Beradu (Gaple / Macet)", "• Menang Adu (sisa mata penutup < lawan): Semua sisa mata (sendiri + lawan) menjadi poin pemenang.\n• Kalah Adu (sisa mata penutup > lawan): Semua sisa mata (sendiri + lawan) dikali 2 untuk lawan.\n• Seri Adu (sisa mata sama): Semua sisa mata diberikan kepada lawan."),
         ]
 
@@ -675,7 +696,7 @@ def main(page: ft.Page):
         )
         open_dialog(rules_dlg)
 
-    # --- BANNER & DIALOG PROTES / SENGKETA RESMI ---
+    # --- BANNER & DIALOG PROTES / SENGKETA RESMI (TIMER TERKUNCI TOTAL) ---
     dispute_banner_text = ft.Text("", size=11, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY, expand=True)
     dispute_banner = ft.Container(
         visible=state.get("dispute_active", False),
@@ -696,6 +717,7 @@ def main(page: ft.Page):
         prev_info = state.get("dispute_info", "Sengketa")
         state["dispute_active"] = False
         state["dispute_info"] = ""
+        timer_state["running"] = False
         note_str = f"[{now_hms} • Set {state['set_num']} R{state['round_num']}] SENGKETA SELESAI ({prev_info}) — Laga dilanjutkan"
         state.setdefault("referee_notes", []).insert(0, note_str)
         play_sfx("click")
@@ -710,9 +732,8 @@ def main(page: ft.Page):
             resolve_dispute(e)
             return
         play_sfx("sfx_whistle")
-        if timer_state["running"]:
-            timer_state["running"] = False
-            update_timer_ui()
+        timer_state["running"] = False
+        update_timer_ui()
 
         protester_choice = [state["selected_team"]]
         btn_p_a = make_button(
@@ -731,11 +752,13 @@ def main(page: ft.Page):
             expand=True,
             height=38,
         )
-        tf_dispute_reason = ft.TextField(
-            label="Pokok Keberatan / Protes Tim",
-            hint_text="Contoh: Protes batu jatuh / klaim giliran jalan",
-            border_color=RED_ALERT,
-            focused_border_color=GOLD,
+        tf_dispute_reason = bind_typing_guard(
+            ft.TextField(
+                label="Pokok Keberatan / Protes Tim",
+                hint_text="Contoh: Protes batu jatuh / klaim giliran jalan",
+                border_color=RED_ALERT,
+                focused_border_color=GOLD,
+            )
         )
 
         def pick_protester(tc: str):
@@ -753,15 +776,16 @@ def main(page: ft.Page):
             reason_txt = (tf_dispute_reason.value or "Keberatan Teknis Lapangan").strip()
             now_hms = datetime.now().strftime("%H:%M:%S")
             info_full = f"Pemohon: {p_name} • {reason_txt} (Pukul {now_hms})"
+            timer_state["running"] = False
             state["dispute_active"] = True
             state["dispute_info"] = info_full
             stamp = f"[{now_hms} • Set {state['set_num']} R{state['round_num']}] ⚖️ PROTES / PENDING: {p_name} — {reason_txt}"
             state.setdefault("referee_notes", []).insert(0, stamp)
-            record_snapshot(protester_choice[0], "PENDING", f"PROTES / SENGKETA ({p_name}): {reason_txt}", "Timer Dijeda")
+            record_snapshot(protester_choice[0], "PENDING", f"PROTES / SENGKETA ({p_name}): {reason_txt}", "Timer Dikunci")
             save_state()
             close_dialog(disp_dlg)
             refresh_ui()
-            show_toast(f"⚖️ Pertandingan dalam status PENDING SENGKETA ({p_name}). Timer dijeda otomatis.")
+            show_toast(f"⚖️ Pertandingan dalam status PENDING SENGKETA ({p_name}). Timer dikunci otomatis.")
 
         disp_dlg = ft.AlertDialog(
             modal=True,
@@ -772,7 +796,7 @@ def main(page: ft.Page):
                 spacing=10,
                 width=450,
                 controls=[
-                    ft.Text("Timer 30 detik dijeda otomatis saat sengketa dibuka.", size=12, color=TEXT_MUTED),
+                    ft.Text("Timer 30 detik dikunci otomatis selama status sengketa aktif.", size=12, color=TEXT_MUTED),
                     ft.Text("Tim yang Mengajukan Protes:", size=12, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY),
                     ft.Row(spacing=8, controls=[btn_p_a, btn_p_b]),
                     tf_dispute_reason,
@@ -843,7 +867,7 @@ def main(page: ft.Page):
 
     sound_mode_btn.on_click = cycle_sound_mode
 
-    # --- WIDGET TIMER 30 DETIK ONE-TAP NEXT TURN (PASAL 14) ---
+    # --- WIDGET TIMER 30 DETIK ONE-TAP NEXT TURN (PASAL 14 + KUNCI SENGKETA) ---
     timer_display_text = ft.Text("30s", size=24, weight=ft.FontWeight.W_900, color=EMERALD)
     timer_status_text = ft.Text("Siap • Spasi = Ganti Giliran", size=11, color=TEXT_MUTED)
     btn_timer_next = make_button("▶ Mulai 30s", EMERALD, BG_DARK, None, expand=True, height=36)
@@ -862,6 +886,16 @@ def main(page: ft.Page):
         sec = timer_state["seconds"]
         running = timer_state["running"]
         timer_display_text.value = f"{sec:02d}s"
+
+        if state.get("dispute_active"):
+            timer_display_text.color = RED_ALERT
+            timer_status_text.value = "⚖️ DIKUNCI (Sengketa Aktif)"
+            timer_status_text.color = RED_ALERT
+            set_button_label(btn_timer_next, "🔒 Pending")
+            btn_timer_next.bgcolor = CARD_ACTIVE
+            btn_timer_next.color = RED_ALERT
+            return
+
         if sec == 0:
             timer_display_text.color = RED_ALERT
             timer_status_text.value = "⏰ HABIS! (+11 ke Lawan)"
@@ -894,6 +928,15 @@ def main(page: ft.Page):
     async def timer_background_loop():
         while True:
             await asyncio.sleep(1.0)
+            if state.get("dispute_active"):
+                if timer_state["running"]:
+                    timer_state["running"] = False
+                    update_timer_ui()
+                    try:
+                        page.update()
+                    except Exception:
+                        pass
+                continue
             if timer_state["running"] and timer_state["seconds"] > 0:
                 timer_state["seconds"] -= 1
                 sec_now = timer_state["seconds"]
@@ -915,6 +958,13 @@ def main(page: ft.Page):
             page.run_task(timer_background_loop)
 
     def handle_timer_next_turn(e=None):
+        if state.get("dispute_active"):
+            timer_state["running"] = False
+            play_sfx("sfx_whistle")
+            update_timer_ui()
+            page.update()
+            show_toast("⚖️ Timer dikunci karena status PENDING SENGKETA masih aktif!")
+            return
         ensure_timer_loop()
         if not timer_state["running"] and 0 < timer_state["seconds"] < TURN_LIMIT_SECONDS:
             timer_state["running"] = True
@@ -936,27 +986,31 @@ def main(page: ft.Page):
     btn_timer_pause.on_click = handle_timer_pause
     btn_timer_stop.on_click = lambda e: (reset_turn_timer(silent=False), page.update())
 
-    manual_score_input = ft.TextField(
-        label="Poin Sisa Batu",
-        hint_text="Contoh: 18",
-        keyboard_type=ft.KeyboardType.NUMBER,
-        text_align=ft.TextAlign.CENTER,
-        border_color=BORDER_COLOR,
-        focused_border_color=GOLD,
-        height=44,
-        content_padding=pad_sym(10, 6),
-        expand=True,
+    manual_score_input = bind_typing_guard(
+        ft.TextField(
+            label="Poin Sisa Batu",
+            hint_text="Contoh: 18",
+            keyboard_type=ft.KeyboardType.NUMBER,
+            text_align=ft.TextAlign.CENTER,
+            border_color=BORDER_COLOR,
+            focused_border_color=GOLD,
+            height=44,
+            content_padding=pad_sym(10, 6),
+            expand=True,
+        )
     )
 
-    ref_note_input = ft.TextField(
-        label="Catatan Wasit",
-        hint_text="Contoh: Shuffle ulang 5 balak",
-        border_color=BORDER_COLOR,
-        focused_border_color=GOLD,
-        height=42,
-        text_size=12,
-        content_padding=pad_sym(10, 6),
-        expand=True,
+    ref_note_input = bind_typing_guard(
+        ft.TextField(
+            label="Catatan Wasit",
+            hint_text="Contoh: Shuffle ulang 5 balak",
+            border_color=BORDER_COLOR,
+            focused_border_color=GOLD,
+            height=42,
+            text_size=12,
+            content_padding=pad_sym(10, 6),
+            expand=True,
+        )
     )
 
     set_records_column = ft.Column(spacing=4)
@@ -974,85 +1028,97 @@ def main(page: ft.Page):
             save_state()
         return _handler
 
-    ref_name_field = ft.TextField(
-        label="Nama Wasit",
-        hint_text="Isi nama wasit",
-        value=state.get("referee_name", ""),
-        border_color=BORDER_COLOR,
-        focused_border_color=GOLD,
-        height=38,
-        text_size=12,
-        content_padding=pad_sym(10, 4),
-        on_change=on_approval_text_change("referee_name"),
+    ref_name_field = bind_typing_guard(
+        ft.TextField(
+            label="Nama Wasit",
+            hint_text="Isi nama wasit",
+            value=state.get("referee_name", ""),
+            border_color=BORDER_COLOR,
+            focused_border_color=GOLD,
+            height=38,
+            text_size=12,
+            content_padding=pad_sym(10, 4),
+            on_change=on_approval_text_change("referee_name"),
+        )
     )
 
-    red_rep_field = ft.TextField(
-        label="Perwakilan Tim Merah",
-        hint_text="Kapten / Pemain Merah",
-        value=state.get("red_rep_name", ""),
-        border_color=BORDER_COLOR,
-        focused_border_color=RED_ALERT,
-        height=38,
-        text_size=12,
-        content_padding=pad_sym(10, 4),
-        on_change=on_approval_text_change("red_rep_name"),
+    red_rep_field = bind_typing_guard(
+        ft.TextField(
+            label="Perwakilan Tim Merah",
+            hint_text="Kapten / Pemain Merah",
+            value=state.get("red_rep_name", ""),
+            border_color=BORDER_COLOR,
+            focused_border_color=RED_ALERT,
+            height=38,
+            text_size=12,
+            content_padding=pad_sym(10, 4),
+            on_change=on_approval_text_change("red_rep_name"),
+        )
     )
 
-    blue_rep_field = ft.TextField(
-        label="Perwakilan Tim Biru",
-        hint_text="Kapten / Pemain Biru",
-        value=state.get("blue_rep_name", ""),
-        border_color=BORDER_COLOR,
-        focused_border_color=BLUE_TEAM,
-        height=38,
-        text_size=12,
-        content_padding=pad_sym(10, 4),
-        on_change=on_approval_text_change("blue_rep_name"),
+    blue_rep_field = bind_typing_guard(
+        ft.TextField(
+            label="Perwakilan Tim Biru",
+            hint_text="Kapten / Pemain Biru",
+            value=state.get("blue_rep_name", ""),
+            border_color=BORDER_COLOR,
+            focused_border_color=BLUE_TEAM,
+            height=38,
+            text_size=12,
+            content_padding=pad_sym(10, 4),
+            on_change=on_approval_text_change("blue_rep_name"),
+        )
     )
 
-    ref_reject_reason_field = ft.TextField(
-        label="Alasan Wasit Tidak Setuju",
-        hint_text="Tuliskan alasan keberatan wasit...",
-        value=state.get("referee_reject_reason", ""),
-        multiline=True,
-        min_lines=1,
-        max_lines=2,
-        border_color=RED_ALERT,
-        focused_border_color=GOLD,
-        text_size=12,
-        content_padding=pad_sym(10, 6),
-        visible=(state.get("referee_decision") == "tidak_setuju"),
-        on_change=on_approval_text_change("referee_reject_reason"),
+    ref_reject_reason_field = bind_typing_guard(
+        ft.TextField(
+            label="Alasan Wasit Tidak Setuju",
+            hint_text="Tuliskan alasan keberatan wasit...",
+            value=state.get("referee_reject_reason", ""),
+            multiline=True,
+            min_lines=1,
+            max_lines=2,
+            border_color=RED_ALERT,
+            focused_border_color=GOLD,
+            text_size=12,
+            content_padding=pad_sym(10, 6),
+            visible=(state.get("referee_decision") == "tidak_setuju"),
+            on_change=on_approval_text_change("referee_reject_reason"),
+        )
     )
 
-    red_reject_reason_field = ft.TextField(
-        label="Alasan Tim Merah Tidak Setuju",
-        hint_text="Tuliskan alasan keberatan Tim Merah...",
-        value=state.get("red_reject_reason", ""),
-        multiline=True,
-        min_lines=1,
-        max_lines=2,
-        border_color=RED_ALERT,
-        focused_border_color=GOLD,
-        text_size=12,
-        content_padding=pad_sym(10, 6),
-        visible=(state.get("red_decision") == "tidak_setuju"),
-        on_change=on_approval_text_change("red_reject_reason"),
+    red_reject_reason_field = bind_typing_guard(
+        ft.TextField(
+            label="Alasan Tim Merah Tidak Setuju",
+            hint_text="Tuliskan alasan keberatan Tim Merah...",
+            value=state.get("red_reject_reason", ""),
+            multiline=True,
+            min_lines=1,
+            max_lines=2,
+            border_color=RED_ALERT,
+            focused_border_color=GOLD,
+            text_size=12,
+            content_padding=pad_sym(10, 6),
+            visible=(state.get("red_decision") == "tidak_setuju"),
+            on_change=on_approval_text_change("red_reject_reason"),
+        )
     )
 
-    blue_reject_reason_field = ft.TextField(
-        label="Alasan Tim Biru Tidak Setuju",
-        hint_text="Tuliskan alasan keberatan Tim Biru...",
-        value=state.get("blue_reject_reason", ""),
-        multiline=True,
-        min_lines=1,
-        max_lines=2,
-        border_color=RED_ALERT,
-        focused_border_color=GOLD,
-        text_size=12,
-        content_padding=pad_sym(10, 6),
-        visible=(state.get("blue_decision") == "tidak_setuju"),
-        on_change=on_approval_text_change("blue_reject_reason"),
+    blue_reject_reason_field = bind_typing_guard(
+        ft.TextField(
+            label="Alasan Tim Biru Tidak Setuju",
+            hint_text="Tuliskan alasan keberatan Tim Biru...",
+            value=state.get("blue_reject_reason", ""),
+            multiline=True,
+            min_lines=1,
+            max_lines=2,
+            border_color=RED_ALERT,
+            focused_border_color=GOLD,
+            text_size=12,
+            content_padding=pad_sym(10, 6),
+            visible=(state.get("blue_decision") == "tidak_setuju"),
+            on_change=on_approval_text_change("blue_reject_reason"),
+        )
     )
 
     ref_approve_subtext = ft.Text("", size=10, color=TEXT_MUTED)
@@ -1249,6 +1315,7 @@ def main(page: ft.Page):
             show_toast("Berita Acara & kronologi timestamp tersimpan ke Arsip!")
 
     def start_fresh_match(e=None):
+        typing_active[0] = False
         play_sfx("shake")
         reset_turn_timer(silent=True)
         state["score_a"] = 0
@@ -1303,7 +1370,7 @@ def main(page: ft.Page):
         pb_str = f" ({match_item.get('players_b')})" if (match_item.get("players_b") or "").strip() else ""
 
         lines = [
-            f"BERITA ACARA RESMI ORADO DOMINO 101",
+            "BERITA ACARA RESMI ORADO DOMINO 101",
             f"Lokasi/Meja: {match_item.get('table_no', 'MEJA 01')} | Babak: {match_item.get('stage_name', 'PENYISIHAN')} ({match_item.get('format', 'BO3')})",
             f"Waktu Arsip: {match_item.get('timestamp', '-')}",
             f"Tim Merah: {match_item.get('team_a')}{pa_str}",
@@ -1654,15 +1721,15 @@ def main(page: ft.Page):
         )
         open_dialog(dq_dlg)
 
-    # --- KEMENANGAN WO (WALKOVER) ---
+    # --- KEMENANGAN WO (WALKOVER): TIM TERPILIH = PELAKU WO (GUGUR), LAWAN MENANG ---
     def trigger_wo_victory(e):
         if check_locked_guard():
             return
         play_festive_with_voice("intro", "v_wo", delay_sec=1.15)
-        winner_code = state["selected_team"]
-        loser_code = "B" if winner_code == "A" else "A"
+        wo_offender_code = state["selected_team"]
+        winner_code = "B" if wo_offender_code == "A" else "A"
+        wo_offender_name = state["team_a"] if wo_offender_code == "A" else state["team_b"]
         winner_name = state["team_a"] if winner_code == "A" else state["team_b"]
-        loser_name = state["team_a"] if loser_code == "A" else state["team_b"]
         target_sets = get_target_sets()
 
         projected_sets_a = max(state["sets_a"], target_sets) if winner_code == "A" else state["sets_a"]
@@ -1675,18 +1742,18 @@ def main(page: ft.Page):
                 "score_a": state["score_a"],
                 "score_b": state["score_b"],
                 "winner": winner_name,
-                "note": "Menang WO (Walkover)",
+                "note": f"Menang WO ({wo_offender_name} WO / Gugur)",
             })
             record_snapshot(
                 winner_code,
                 "MENANG WO",
-                f"MENANG WO (Walkover): {loser_name} Tidak Hadir / Mundur",
+                f"WO ({wo_offender_name} Tidak Hadir / Gugur) → {winner_name} MENANG",
                 f"Set {state['sets_a']}-{state['sets_b']} → {projected_sets_a}-{projected_sets_b}",
             )
             now_hms = datetime.now().strftime("%H:%M:%S")
             wo_stamp = (
                 f"[{now_hms} • Set {state['set_num']} R{state['round_num']}] "
-                f"KEMENANGAN WO: {winner_name} dinyatakan menang WO atas {loser_name}"
+                f"WO: {wo_offender_name} dinyatakan WO — Kemenangan diberikan kepada {winner_name}"
             )
             state.setdefault("referee_notes", []).insert(0, wo_stamp)
             state["sets_a"] = projected_sets_a
@@ -1696,21 +1763,21 @@ def main(page: ft.Page):
             close_dialog(wo_dlg)
             refresh_ui()
             scroll_to_approval_panel()
-            show_toast(f"{winner_name} dinyatakan MENANG WO! Silakan konfirmasi TTD di kolom kanan.")
+            show_toast(f"{wo_offender_name} WO → {winner_name} dinyatakan MENANG! Silakan konfirmasi TTD.")
 
         wo_dlg = ft.AlertDialog(
             modal=True,
             bgcolor=CARD_BG,
-            title=ft.Text(f"🏳️ Konfirmasi Menang WO ({winner_name})", color=GOLD, weight=ft.FontWeight.BOLD),
+            title=ft.Text(f"🏳️ WO: {wo_offender_name} → {winner_name} Menang", color=GOLD, weight=ft.FontWeight.BOLD),
             content=ft.Text(
-                f"Tetapkan {winner_name} menang Walkover (WO) karena {loser_name} tidak hadir / mengundurkan diri?\n"
-                f"Skor Set otomatis menjadi {projected_sets_a} - {projected_sets_b}.",
+                f"Tim yang dipilih saat ini: {wo_offender_name} (Pihak yang WO / tidak hadir / mengundurkan diri).\n"
+                f"Maka kemenangan diberikan kepada tim lawan: {winner_name} (Skor Set {projected_sets_a} - {projected_sets_b}).",
                 color=TEXT_PRIMARY,
                 size=13,
             ),
             actions=[
                 ft.TextButton("Batal", on_click=lambda ev: close_dialog(wo_dlg)),
-                make_button("Sahkan Menang WO", GOLD, BG_DARK, confirm_wo),
+                make_button(f"Sahkan {winner_name} Menang WO", GOLD, BG_DARK, confirm_wo),
             ],
         )
         open_dialog(wo_dlg)
@@ -1720,6 +1787,7 @@ def main(page: ft.Page):
         win_reason: str,
         allow_apollo: bool = True,
         force_apollo: bool = False,
+        is_seven_balak: bool = False,
         play_default_fanfare: bool = True,
     ):
         reset_turn_timer(silent=True)
@@ -1729,13 +1797,20 @@ def main(page: ft.Page):
         winner_score = state["score_a"] if winner_code == "A" else state["score_b"]
         loser_score = state["score_b"] if winner_code == "A" else state["score_a"]
 
+        # Pasal 8e & 12d: 7 Balak TIDAK pernah mendapat bonus Apollo;
+        # Apollo berlaku jika pemenang >= 101, skor lawan == 0, dan bukan dari 7 Balak.
         rounds_completed = len([h for h in state["history"] if "Ronde" in h["label"] or "Pass Palsu" in h["label"]])
-        is_apollo = force_apollo or (
-            allow_apollo
-            and winner_score >= TARGET_SKOR
-            and loser_score == 0
-            and rounds_completed > 1
-        )
+        if is_seven_balak:
+            is_apollo = False
+        elif force_apollo:
+            is_apollo = (loser_score == 0)
+        else:
+            is_apollo = bool(
+                allow_apollo
+                and winner_score >= TARGET_SKOR
+                and loser_score == 0
+                and rounds_completed > 0
+            )
 
         if is_apollo and not force_apollo:
             play_festive_with_voice("sfx_apollo", "v_apollo", delay_sec=1.25)
@@ -1754,7 +1829,7 @@ def main(page: ft.Page):
             "score_a": state["score_a"],
             "score_b": state["score_b"],
             "winner": winner_name,
-            "note": f"APOLLO (+2 Set)" if is_apollo else win_reason,
+            "note": "APOLLO (+2 Set)" if is_apollo else win_reason,
         }
 
         def go_to_approval_bottom(e):
@@ -2013,23 +2088,27 @@ def main(page: ft.Page):
             height=38,
         )
 
-        tf_sisa_a = ft.TextField(
-            label=f"Sisa Mata {state['team_a']} (Merah)",
-            hint_text="Contoh: 11",
-            keyboard_type=ft.KeyboardType.NUMBER,
-            text_align=ft.TextAlign.CENTER,
-            border_color=RED_ALERT,
-            focused_border_color=GOLD,
-            height=46,
+        tf_sisa_a = bind_typing_guard(
+            ft.TextField(
+                label=f"Sisa Mata {state['team_a']} (Merah)",
+                hint_text="Contoh: 11",
+                keyboard_type=ft.KeyboardType.NUMBER,
+                text_align=ft.TextAlign.CENTER,
+                border_color=RED_ALERT,
+                focused_border_color=GOLD,
+                height=46,
+            )
         )
-        tf_sisa_b = ft.TextField(
-            label=f"Sisa Mata {state['team_b']} (Biru)",
-            hint_text="Contoh: 24",
-            keyboard_type=ft.KeyboardType.NUMBER,
-            text_align=ft.TextAlign.CENTER,
-            border_color=BLUE_TEAM,
-            focused_border_color=GOLD,
-            height=46,
+        tf_sisa_b = bind_typing_guard(
+            ft.TextField(
+                label=f"Sisa Mata {state['team_b']} (Biru)",
+                hint_text="Contoh: 24",
+                keyboard_type=ft.KeyboardType.NUMBER,
+                text_align=ft.TextAlign.CENTER,
+                border_color=BLUE_TEAM,
+                focused_border_color=GOLD,
+                height=46,
+            )
         )
 
         preview_text = ft.Text(
@@ -2369,18 +2448,22 @@ def main(page: ft.Page):
     def trigger_apollo_win(e):
         if check_locked_guard():
             return
-        play_festive_with_voice("sfx_apollo", "v_apollo", delay_sec=1.35)
         team = state["selected_team"]
         team_name = state["team_a"] if team == "A" else state["team_b"]
+        opp_name = state["team_b"] if team == "A" else state["team_a"]
         opp_score = state["score_b"] if team == "A" else state["score_a"]
         prev_w = state["score_a"] if team == "A" else state["score_b"]
         new_w = max(TARGET_SKOR, prev_w)
 
-        warn_note = (
-            "\n⚠️ Catatan: Skor lawan saat ini tidak 0 (menurut Pasal 12d, Apollo sah jika lawan 0 poin & bukan Ronde 1)."
-            if opp_score > 0
-            else "\nSkor lawan 0 poin → Sah mendapat +2 Set sekaligus (Pasal 12d)."
-        )
+        # Pasal 12d: APOLLO hanya sah bila skor lawan == 0
+        if opp_score > 0:
+            play_sfx("sfx_whistle")
+            show_toast(
+                f"❌ APOLLO ditolak (Pasal 12d): Skor {opp_name} sudah {opp_score} poin (harus 0 poin untuk APOLLO +2 Set)!"
+            )
+            return
+
+        play_festive_with_voice("sfx_apollo", "v_apollo", delay_sec=1.35)
 
         def confirm_apollo(ev):
             record_snapshot(team, "APOLLO", "KEMENANGAN APOLLO (+2 SET)", f"Skor: {prev_w} → {new_w} (+2 Set)")
@@ -2393,9 +2476,10 @@ def main(page: ft.Page):
             refresh_ui()
             handle_set_victory(
                 team,
-                "Kemenangan Spesial APOLLO (+2 Set)",
+                "Kemenangan Spesial APOLLO (+2 Set • Lawan 0 Poin)",
                 allow_apollo=True,
                 force_apollo=True,
+                is_seven_balak=False,
                 play_default_fanfare=False,
             )
 
@@ -2404,7 +2488,8 @@ def main(page: ft.Page):
             bgcolor=CARD_BG,
             title=ft.Text("🔥 Konfirmasi APOLLO (+2 Set)", color=PURPLE_SPECIAL, weight=ft.FontWeight.BOLD),
             content=ft.Text(
-                f"Tetapkan {team_name} menang APOLLO (langsung +2 Set)?{warn_note}",
+                f"Tetapkan {team_name} menang APOLLO (langsung +2 Set)?\n"
+                f"Skor {opp_name} saat ini 0 poin → Sah mendapat +2 Set sekaligus (Pasal 12d).",
                 color=TEXT_PRIMARY,
                 size=13,
             ),
@@ -2425,7 +2510,7 @@ def main(page: ft.Page):
         new_w = max(TARGET_SKOR, prev_w)
 
         def confirm_7balak(ev):
-            record_snapshot(team, "→ 101", "7 BALAK / 1 SERI LENGKAP (Pasal 8e)", f"Skor: {prev_w} → {new_w}")
+            record_snapshot(team, "→ 101", "7 BALAK / 1 SERI LENGKAP (Pasal 8e • Tanpa Apollo)", f"Skor: {prev_w} → {new_w}")
             if team == "A":
                 state["score_a"] = new_w
             else:
@@ -2435,8 +2520,10 @@ def main(page: ft.Page):
             refresh_ui()
             handle_set_victory(
                 team,
-                "7 Balak / 1 Seri Lengkap (Skor Digenapkan 101, Tanpa Apollo)",
+                "7 Balak / 1 Seri Lengkap (Skor 101 • Tanpa Bonus Apollo)",
                 allow_apollo=False,
+                force_apollo=False,
+                is_seven_balak=True,
                 play_default_fanfare=False,
             )
 
@@ -2446,7 +2533,7 @@ def main(page: ft.Page):
             title=ft.Text("Konfirmasi 7 Balak / 1 Seri", color=GOLD, weight=ft.FontWeight.BOLD),
             content=ft.Text(
                 f"Tetapkan {team_name} menang Set dengan 7 Balak / 1 Seri Lengkap?\n"
-                f"(Skor digenapkan ke 101 & bonus Apollo tidak berlaku sesuai Pasal 8e).",
+                f"Skor digenapkan ke 101 (+1 Set normal; bonus APOLLO tidak berlaku sesuai Pasal 8e).",
                 color=TEXT_PRIMARY,
                 size=13,
             ),
@@ -2546,21 +2633,25 @@ def main(page: ft.Page):
 
     def open_settings_dialog(e):
         play_sfx("click")
-        tf_table = ft.TextField(label="Nomor Meja", value=state.get("table_no", "MEJA 01"), border_color=GOLD)
-        tf_stage = ft.TextField(label="Babak Pertandingan", value=state.get("stage_name", "PENYISIHAN"), border_color=GOLD)
-        tf_a = ft.TextField(label="Nama Tim Merah (Tim A)", value=state["team_a"], border_color=RED_ALERT)
-        tf_pa = ft.TextField(
-            label="Nama Pasangan Pemain Merah (2 vs 2)",
-            hint_text="Contoh: Andi & Muslim",
-            value=state.get("players_a", ""),
-            border_color=BORDER_COLOR,
+        tf_table = bind_typing_guard(ft.TextField(label="Nomor Meja", value=state.get("table_no", "MEJA 01"), border_color=GOLD))
+        tf_stage = bind_typing_guard(ft.TextField(label="Babak Pertandingan", value=state.get("stage_name", "PENYISIHAN"), border_color=GOLD))
+        tf_a = bind_typing_guard(ft.TextField(label="Nama Tim Merah (Tim A)", value=state["team_a"], border_color=RED_ALERT))
+        tf_pa = bind_typing_guard(
+            ft.TextField(
+                label="Nama Pasangan Pemain Merah (2 vs 2)",
+                hint_text="Contoh: Andi & Muslim",
+                value=state.get("players_a", ""),
+                border_color=BORDER_COLOR,
+            )
         )
-        tf_b = ft.TextField(label="Nama Tim Biru (Tim B)", value=state["team_b"], border_color=BLUE_TEAM)
-        tf_pb = ft.TextField(
-            label="Nama Pasangan Pemain Biru (2 vs 2)",
-            hint_text="Contoh: Eko & Eka",
-            value=state.get("players_b", ""),
-            border_color=BORDER_COLOR,
+        tf_b = bind_typing_guard(ft.TextField(label="Nama Tim Biru (Tim B)", value=state["team_b"], border_color=BLUE_TEAM))
+        tf_pb = bind_typing_guard(
+            ft.TextField(
+                label="Nama Pasangan Pemain Biru (2 vs 2)",
+                hint_text="Contoh: Eko & Eka",
+                value=state.get("players_b", ""),
+                border_color=BORDER_COLOR,
+            )
         )
         selected_fmt = [state["match_format"]]
 
@@ -2797,6 +2888,7 @@ def main(page: ft.Page):
             score_cards_row.controls = [team_a_card, team_b_card]
 
         if state.get("dispute_active"):
+            timer_state["running"] = False
             dispute_banner.visible = True
             dispute_banner_text.value = f"⚖️ SENGKETA / PENDING AKTIF — {state.get('dispute_info', '')}"
             set_button_label(dispute_header_btn, "⚖️ Pending!")
@@ -2854,10 +2946,10 @@ def main(page: ft.Page):
             active_team_banner.value = "🔒 SKOR TERKUNCI (SAH 3/3) — Klik 'Match Baru (0-0)'"
             active_team_banner.color = EMERALD
         else:
-            active_team_banner.value = f"Tim Aktif: {active_name} (Terima Poin Normal)"
+            active_team_banner.value = f"Tim Aktif: {active_name} (Poin Normal / Pelanggar / WO)"
             active_team_banner.color = GOLD
 
-        penalty_target_banner.value = f"⚠️ PELANGGAR: {active_name} → POIN KE {opp_name}"
+        penalty_target_banner.value = f"⚠️ PELANGGAR / WO: {active_name} → POIN KE {opp_name}"
 
         bm = state["bonus_mode"]
         btn_bonus_1x.bgcolor = EMERALD if bm == "1x" else CARD_ACTIVE
@@ -2869,7 +2961,6 @@ def main(page: ft.Page):
 
         update_timer_ui()
 
-        # Rekap Skor Per Set
         set_records_column.controls.clear()
         s_recs = state.get("set_records", [])
         if not s_recs:
@@ -2904,7 +2995,6 @@ def main(page: ft.Page):
                     )
                 )
 
-        # Catatan Wasit
         ref_notes_column.controls.clear()
         notes = state.get("referee_notes", [])
         if not notes:
@@ -2943,7 +3033,6 @@ def main(page: ft.Page):
                     )
                 )
 
-        # Log Ronde & Sanksi
         history_column.controls.clear()
         if not state["history"]:
             history_column.controls.append(
@@ -2958,11 +3047,11 @@ def main(page: ft.Page):
                 pts_str = item.get("points_str", "")
                 lbl = item.get("label", "")
                 tr_txt = f" ({item.get('transition')})" if item.get("transition") else ""
-                if "PELANGGARAN" in lbl or "Pass Palsu" in lbl or "Ringan" in lbl or "DISKUALIFIKASI" in lbl or "PROTES" in lbl:
+                if "PELANGGARAN" in lbl or "Pass Palsu" in lbl or "Ringan" in lbl or "DISKUALIFIKASI" in lbl or "PROTES" in lbl or "WO (" in lbl:
                     badge_col = RED_ALERT
                 elif "APOLLO" in lbl or "BALAK" in lbl or "Sempurna" in lbl:
                     badge_col = PURPLE_SPECIAL
-                elif "Beradu" in lbl or "WO" in lbl:
+                elif "Beradu" in lbl:
                     badge_col = GOLD
                 else:
                     badge_col = EMERALD
@@ -3065,8 +3154,29 @@ def main(page: ft.Page):
 
         page.update()
 
-    # --- PINTASAN KEYBOARD DESKTOP (SPASI = TIMER, CTRL+Z = UNDO) ---
+    # --- PINTASAN KEYBOARD DESKTOP (AMAN SAAT MENGETIK DI KOLOM TEKS & DIALOG) ---
+    text_inputs_set = {
+        manual_score_input,
+        ref_note_input,
+        ref_name_field,
+        red_rep_field,
+        blue_rep_field,
+        ref_reject_reason_field,
+        red_reject_reason_field,
+        blue_reject_reason_field,
+    }
+
+    def is_typing_in_field() -> bool:
+        if typing_active[0]:
+            return True
+        for ctrl in text_inputs_set:
+            if getattr(ctrl, "focused", False):
+                return True
+        return False
+
     def handle_keyboard(e: ft.KeyboardEvent):
+        if is_typing_in_field():
+            return
         key_up = (e.key or "").upper()
         if key_up in (" ", "SPACE"):
             handle_timer_next_turn()
@@ -3316,7 +3426,7 @@ def main(page: ft.Page):
                             height=40,
                         ),
                         make_button(
-                            "🏳️ Menang WO",
+                            "🏳️ WO (Tim Terpilih)",
                             CARD_ACTIVE,
                             GOLD,
                             trigger_wo_victory,

@@ -3,6 +3,7 @@ import base64
 from datetime import datetime
 import math
 import os
+import random
 import struct
 import tempfile
 import wave
@@ -101,7 +102,7 @@ def extract_embedded_logo() -> str | None:
         return None
 
 
-# --- GENERATOR EFEK NADA KETUKAN, BEEP TIMER & FANFARE ---
+# --- GENERATOR EFEK SUARA MERIAH, DRAMATIS & SINTESIS AUDIO TURNAMEN ---
 def _write_wav(filepath: str, samples: list[int], sample_rate: int = 44100):
     if os.path.exists(filepath):
         return
@@ -116,29 +117,42 @@ def _write_wav(filepath: str, samples: list[int], sample_rate: int = 44100):
         pass
 
 
+def _brass_wave(freq: float, t: float) -> float:
+    return (
+        math.sin(2 * math.pi * freq * t) * 0.55
+        + math.sin(2 * math.pi * freq * 2.0 * t) * 0.28
+        + math.sin(2 * math.pi * freq * 3.0 * t) * 0.12
+        + math.sin(2 * math.pi * freq * 4.0 * t) * 0.05
+    )
+
+
 def build_chime_sfx() -> dict[str, str]:
-    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_chimes_v5")
+    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_chimes_v6_festive")
     os.makedirs(sfx_dir, exist_ok=True)
     sr = 44100
+    rng = random.Random(101)
 
+    # 1. Ketukan batu standar
     click_path = os.path.join(sfx_dir, "orado_click.wav")
     click_samples = []
     for i in range(int(sr * 0.055)):
         t = i / sr
         env = math.exp(-t * 85.0)
         val = (math.sin(2 * math.pi * 920 * t) * 0.65 + math.sin(2 * math.pi * 2150 * t) * 0.35) * env
-        click_samples.append(int(val * 26000))
+        click_samples.append(int(val * 25000))
     _write_wav(click_path, click_samples, sr)
 
+    # 2. Beep timer 5 detik terakhir
     beep_path = os.path.join(sfx_dir, "orado_beep.wav")
     beep_samples = []
     for i in range(int(sr * 0.09)):
         t = i / sr
         env = math.exp(-t * 32.0)
         val = math.sin(2 * math.pi * 1320 * t) * env
-        beep_samples.append(int(val * 27000))
+        beep_samples.append(int(val * 26000))
     _write_wav(beep_path, beep_samples, sr)
 
+    # 3. Kocokan batu / undo
     shake_path = os.path.join(sfx_dir, "orado_shake.wav")
     shake_samples = []
     for i in range(int(sr * 0.22)):
@@ -147,24 +161,169 @@ def build_chime_sfx() -> dict[str, str]:
         env = math.exp(-t * 9.0) * pulse
         freq = 210 if t < 0.10 else 165
         val = (math.sin(2 * math.pi * freq * t) * 0.75 + math.sin(2 * math.pi * (freq * 2) * t) * 0.25) * env
-        shake_samples.append(int(val * 26000))
+        shake_samples.append(int(val * 25000))
     _write_wav(shake_path, shake_samples, sr)
 
-    win_path = os.path.join(sfx_dir, "orado_win.wav")
+    # 4. Fanfare Juara Set / Juara Match (Terompet kemenangan + akor C Mayor megah)
+    win_path = os.path.join(sfx_dir, "orado_win_grand.wav")
     win_samples = []
-    for freq, dur in [(523.25, 0.10), (659.25, 0.10), (783.99, 0.10), (1046.50, 0.18)]:
+    notes_grand = [
+        (523.25, 0.11),   # C5
+        (659.25, 0.11),   # E5
+        (783.99, 0.11),   # G5
+        (1046.50, 0.16),  # C6
+        (783.99, 0.11),   # G5
+    ]
+    for freq, dur in notes_grand:
         for i in range(int(sr * dur)):
             t = i / sr
-            env = math.exp(-t * 7.5)
-            val = (math.sin(2 * math.pi * freq * t) * 0.75 + math.sin(2 * math.pi * (freq * 1.5) * t) * 0.25) * env
-            win_samples.append(int(val * 25000))
+            att = min(1.0, t / 0.012)
+            env = att * math.exp(-t * 5.0)
+            val = _brass_wave(freq, t) * env
+            win_samples.append(int(val * 26000))
+    # Akor penutup panjang + shimmer tepuk tangan halus
+    for i in range(int(sr * 0.75)):
+        t = i / sr
+        att = min(1.0, t / 0.02)
+        env = att * math.exp(-t * 2.6)
+        chord = (
+            _brass_wave(523.25, t) * 0.32
+            + _brass_wave(659.25, t) * 0.28
+            + _brass_wave(783.99, t) * 0.28
+            + _brass_wave(1046.50, t) * 0.35
+        )
+        sparkle = (rng.uniform(-1.0, 1.0) * 0.14) * math.exp(-t * 3.2)
+        win_samples.append(int((chord * env + sparkle) * 26500))
     _write_wav(win_path, win_samples, sr)
+
+    # 5. Fanfare APOLLO (+2 Set) — Terompet naik cepat + akor emas megah + sorak kilau
+    apollo_path = os.path.join(sfx_dir, "orado_apollo_fanfare.wav")
+    apollo_samples = []
+    apollo_seq = [
+        (392.00, 0.08),   # G4
+        (523.25, 0.08),   # C5
+        (659.25, 0.08),   # E5
+        (783.99, 0.09),   # G5
+        (1046.50, 0.12),  # C6
+        (1318.51, 0.14),  # E6
+    ]
+    for freq, dur in apollo_seq:
+        for i in range(int(sr * dur)):
+            t = i / sr
+            att = min(1.0, t / 0.01)
+            env = att * math.exp(-t * 6.0)
+            val = _brass_wave(freq, t) * env
+            apollo_samples.append(int(val * 27000))
+    for i in range(int(sr * 0.85)):
+        t = i / sr
+        att = min(1.0, t / 0.018)
+        env = att * math.exp(-t * 2.3)
+        chord = (
+            _brass_wave(523.25, t) * 0.28
+            + _brass_wave(783.99, t) * 0.30
+            + _brass_wave(1046.50, t) * 0.34
+            + _brass_wave(1567.98, t) * 0.24
+        )
+        shimmer = math.sin(2 * math.pi * 2637.0 * t) * 0.08 * math.exp(-t * 3.5)
+        cheer = rng.uniform(-1.0, 1.0) * 0.16 * math.exp(-t * 2.8)
+        apollo_samples.append(int((chord * env + shimmer + cheer) * 27500))
+    _write_wav(apollo_path, apollo_samples, sr)
+
+    # 6. Gong Emas & Kristal 7 Balak / 1 Seri Lengkap
+    gong_path = os.path.join(sfx_dir, "orado_7balak_gong.wav")
+    gong_samples = []
+    for i in range(int(sr * 1.15)):
+        t = i / sr
+        att = min(1.0, t / 0.015)
+        gong_env = att * math.exp(-t * 2.2)
+        gong = (
+            math.sin(2 * math.pi * 196.0 * t) * 0.45
+            + math.sin(2 * math.pi * 293.66 * t) * 0.28
+            + math.sin(2 * math.pi * 440.0 * t) * 0.20
+            + math.sin(2 * math.pi * 587.33 * t) * 0.14
+        ) * gong_env
+        # Kilau arpeggio di atas dentang gong
+        chime_tones = [1046.5, 1318.5, 1568.0, 2093.0, 2637.0]
+        spark = 0.0
+        for idx_c, cf in enumerate(chime_tones):
+            t_start = idx_c * 0.09
+            if t >= t_start:
+                dt = t - t_start
+                spark += math.sin(2 * math.pi * cf * dt) * 0.18 * math.exp(-dt * 7.5)
+        gong_samples.append(int((gong + spark) * 27000))
+    _write_wav(gong_path, gong_samples, sr)
+
+    # 7. Kombo Power-Up (+50 Balak Sempurna & 2x Ujung Sama) — 0.55 detik
+    combo_path = os.path.join(sfx_dir, "orado_combo_powerup.wav")
+    combo_samples = []
+    for idx_n, freq in enumerate([587.33, 783.99, 987.77, 1174.66, 1567.98]):
+        dur = 0.075 if idx_n < 4 else 0.24
+        for i in range(int(sr * dur)):
+            t = i / sr
+            att = min(1.0, t / 0.008)
+            env = att * math.exp(-t * (11.0 if idx_n < 4 else 5.5))
+            val = (math.sin(2 * math.pi * freq * t) * 0.7 + math.sin(2 * math.pi * freq * 2 * t) * 0.3) * env
+            combo_samples.append(int(val * 26500))
+    _write_wav(combo_path, combo_samples, sr)
+
+    # 8. Zona CEKIH (Skor 85–100) — Detak jantung tegang (Lub-Dub)
+    cekih_path = os.path.join(sfx_dir, "orado_cekih_heartbeat.wav")
+    cekih_samples = []
+    for i in range(int(sr * 0.55)):
+        t = i / sr
+        val = 0.0
+        if t < 0.16:
+            env1 = math.exp(-t * 24.0)
+            val = math.sin(2 * math.pi * 78.0 * t) * env1 * 0.95
+        elif 0.22 <= t < 0.45:
+            dt = t - 0.22
+            env2 = math.exp(-dt * 20.0)
+            val = math.sin(2 * math.pi * 64.0 * dt) * env2 * 0.85
+        cekih_samples.append(int(val * 29000))
+    _write_wav(cekih_path, cekih_samples, sr)
+
+    # 9. Drumroll Ketegangan Batu Beradu (Gaple)
+    drum_path = os.path.join(sfx_dir, "orado_beradu_drum.wav")
+    drum_samples = []
+    for i in range(int(sr * 0.65)):
+        t = i / sr
+        roll_mod = 0.55 + 0.45 * math.sin(2 * math.pi * 24.0 * t)
+        crescendo = min(1.0, (t / 0.50) ** 1.4)
+        snare = rng.uniform(-1.0, 1.0) * 0.55 * roll_mod * crescendo
+        low = math.sin(2 * math.pi * 130.0 * t) * 0.35 * roll_mod * crescendo
+        if t > 0.52:
+            dt = t - 0.52
+            hit = math.sin(2 * math.pi * 92.0 * dt) * math.exp(-dt * 14.0) * 0.95
+            drum_samples.append(int(hit * 28000))
+        else:
+            drum_samples.append(int((snare + low) * 25000))
+    _write_wav(drum_path, drum_samples, sr)
+
+    # 10. Peluit / Buzzer Tegas Sanksi Berat & Diskualifikasi
+    whistle_path = os.path.join(sfx_dir, "orado_whistle_foul.wav")
+    whistle_samples = []
+    for i in range(int(sr * 0.48)):
+        t = i / sr
+        trill = 1.0 + 0.035 * math.sin(2 * math.pi * 38.0 * t)
+        env = min(1.0, t / 0.015) * (1.0 if t < 0.38 else math.exp(-(t - 0.38) * 18.0))
+        w = (
+            math.sin(2 * math.pi * 2750.0 * trill * t) * 0.65
+            + math.sin(2 * math.pi * 2920.0 * trill * t) * 0.35
+        ) * env
+        whistle_samples.append(int(w * 25500))
+    _write_wav(whistle_path, whistle_samples, sr)
 
     return {
         "click": click_path,
         "beep": beep_path,
         "shake": shake_path,
         "intro": win_path,
+        "sfx_apollo": apollo_path,
+        "sfx_7balak": gong_path,
+        "sfx_combo": combo_path,
+        "sfx_cekih": cekih_path,
+        "sfx_beradu": drum_path,
+        "sfx_whistle": whistle_path,
     }
 
 
@@ -203,13 +362,14 @@ def main(page: ft.Page):
         "sets_b": 0,
         "set_num": 1,
         "round_num": 1,
-        "opener_team": "A",  # "A" atau "B" (Pembuka Ronde berjalan)
+        "opener_team": "A",
         "minor_a": 0,
         "minor_b": 0,
         "major_a": 0,
         "major_b": 0,
         "selected_team": "A",
         "bonus_mode": "1x",
+        "sound_mode": "all",  # "all" = Meriah + Wasit, "voice" = Wasit Saja, "mute" = Hening
         "sound_on": True,
         "history": [],
         "referee_notes": [],
@@ -236,7 +396,7 @@ def main(page: ft.Page):
 
     saved_matches: list[dict] = []
 
-    STORAGE_KEY = "orado_domino_101_state_v3"
+    STORAGE_KEY = "orado_domino_101_state_v4"
     ARCHIVE_KEY = "orado_domino_101_saved_matches_v1"
 
     def load_state():
@@ -265,6 +425,10 @@ def main(page: ft.Page):
 
     load_state()
 
+    # Migrasi kompatibilitas sound_mode lama
+    if "sound_mode" not in state:
+        state["sound_mode"] = "all" if state.get("sound_on", True) else "mute"
+
     def reset_approval_flags():
         state["match_finished"] = False
         state["referee_decision"] = ""
@@ -277,7 +441,7 @@ def main(page: ft.Page):
         state["approve_red_time"] = ""
         state["approve_blue_time"] = ""
 
-    # --- SISTEM AUDIO & SUARA WASIT INDONESIA (flet-audio) ---
+    # --- SISTEM AUDIO MERIAH + SUARA WASIT INDONESIA (flet-audio) ---
     chime_paths = build_chime_sfx()
     audio_players = {}
     AudioClass = getattr(fta, "Audio", None) if fta else None
@@ -288,7 +452,7 @@ def main(page: ft.Page):
             try:
                 kwargs = {
                     "src": wav_path,
-                    "autoplay": (sound_key == "intro" and state.get("sound_on", True)),
+                    "autoplay": (sound_key == "intro" and state.get("sound_mode") == "all"),
                     "volume": 1.0,
                 }
                 if ReleaseMode and hasattr(ReleaseMode, "STOP"):
@@ -345,10 +509,29 @@ def main(page: ft.Page):
         except Exception:
             pass
 
+    async def _play_combo_sequence_async(sfx_player, voice_player, delay_sec: float):
+        try:
+            if sfx_player:
+                r1 = sfx_player.play()
+                if hasattr(r1, "__await__"):
+                    await r1
+                await asyncio.sleep(delay_sec)
+            if voice_player:
+                r2 = voice_player.play()
+                if hasattr(r2, "__await__"):
+                    await r2
+        except Exception:
+            pass
+
     def play_sfx(kind: str = "click"):
-        if not state.get("sound_on", True):
+        mode = state.get("sound_mode", "all")
+        if mode == "mute":
             return
-        player = audio_players.get(kind) or audio_players.get("click")
+        is_voice = kind.startswith("v_")
+        # Jika mode "voice" (Wasit Saja), hanya putar pengumuman wasit & beep timer
+        if mode == "voice" and not is_voice and kind != "beep":
+            return
+        player = audio_players.get(kind) or (audio_players.get("click") if not is_voice else None)
         if not player:
             return
         try:
@@ -356,6 +539,27 @@ def main(page: ft.Page):
                 page.run_task(_play_sound_async, player)
             else:
                 player.play()
+        except Exception:
+            pass
+
+    def play_festive_with_voice(sfx_key: str, voice_key: str, delay_sec: float = 1.05):
+        """Memutar efek suara meriah terlebih dahulu lalu disambung suara pengumuman wasit tanpa bertabrakan."""
+        mode = state.get("sound_mode", "all")
+        if mode == "mute":
+            return
+        if mode == "voice":
+            play_sfx(voice_key)
+            return
+        sfx_player = audio_players.get(sfx_key)
+        voice_player = audio_players.get(voice_key)
+        try:
+            if hasattr(page, "run_task"):
+                page.run_task(_play_combo_sequence_async, sfx_player, voice_player, delay_sec)
+            else:
+                if sfx_player:
+                    sfx_player.play()
+                elif voice_player:
+                    voice_player.play()
         except Exception:
             pass
 
@@ -455,12 +659,27 @@ def main(page: ft.Page):
     foul_a_text = ft.Text("", size=11, weight=ft.FontWeight.W_600, color=AMBER)
     foul_b_text = ft.Text("", size=11, weight=ft.FontWeight.W_600, color=AMBER)
 
-    sound_btn = ft.IconButton(
-        icon=get_icon("VOLUME_UP" if state.get("sound_on", True) else "VOLUME_OFF"),
-        tooltip="Suara Wasit & Efek On/Off",
-        icon_color=EMERALD if state.get("sound_on", True) else TEXT_MUTED,
-        on_click=None,
-    )
+    sound_mode_btn = make_button("🔊 Meriah + Wasit", CARD_ACTIVE, EMERALD, None, height=38)
+
+    def cycle_sound_mode(e):
+        cur = state.get("sound_mode", "all")
+        if cur == "all":
+            state["sound_mode"] = "voice"
+            state["sound_on"] = True
+            show_toast("Mode Audio: Suara Wasit Saja (Efek meriah dimatikan)")
+        elif cur == "voice":
+            state["sound_mode"] = "mute"
+            state["sound_on"] = False
+            show_toast("Mode Audio: Hening / Mute")
+        else:
+            state["sound_mode"] = "all"
+            state["sound_on"] = True
+            play_sfx("sfx_combo")
+            show_toast("Mode Audio: Semua Suara (Efek Meriah + Suara Wasit)")
+        save_state()
+        refresh_ui()
+
+    sound_mode_btn.on_click = cycle_sound_mode
 
     # --- WIDGET TIMER 30 DETIK (PASAL 14) ---
     timer_display_text = ft.Text("30s", size=26, weight=ft.FontWeight.W_900, color=EMERALD)
@@ -519,7 +738,7 @@ def main(page: ft.Page):
                     play_sfx("beep")
                 elif sec_now == 0:
                     timer_state["running"] = False
-                    play_sfx("v_waktu_habis")
+                    play_festive_with_voice("sfx_whistle", "v_waktu_habis", delay_sec=0.55)
                     show_toast("⏰ Batas waktu 30 detik habis! Klik '+11 Waktu Habis' bila terlambat jalan.")
                 update_timer_ui()
                 try:
@@ -693,7 +912,7 @@ def main(page: ft.Page):
             state[dec_key] = choice
             state[time_key] = now_str
             if choice == "tidak_setuju":
-                play_sfx("shake")
+                play_sfx("sfx_whistle")
                 show_toast(f"{label_party} memilih TIDAK SETUJU. Silakan isi alasan keberatan di kolom merah.")
             else:
                 all_ok = (
@@ -716,16 +935,6 @@ def main(page: ft.Page):
     btn_reject_red.on_click = lambda e: set_party_decision("red", "tidak_setuju")
     btn_approve_blue.on_click = lambda e: set_party_decision("blue", "setuju")
     btn_reject_blue.on_click = lambda e: set_party_decision("blue", "tidak_setuju")
-
-    # --- LOGIKA ATURAN RESMI ORADO ---
-    def toggle_sound(e):
-        state["sound_on"] = not state.get("sound_on", True)
-        save_state()
-        if state["sound_on"]:
-            play_sfx("click")
-        refresh_ui()
-
-    sound_btn.on_click = toggle_sound
 
     def switch_opener_team(e):
         state["opener_team"] = "B" if state.get("opener_team", "A") == "A" else "A"
@@ -1117,7 +1326,7 @@ def main(page: ft.Page):
 
     # --- DISKUALIFIKASI LANGSUNG (3x PELANGGARAN BERAT) -> KEMENANGAN TIM LAWAN ---
     def handle_disqualification_victory(winner_code: str, offender_code: str, reason: str):
-        play_sfx("shake")
+        play_sfx("sfx_whistle")
         reset_turn_timer(silent=True)
         winner_name = state["team_a"] if winner_code == "A" else state["team_b"]
         offender_name = state["team_a"] if offender_code == "A" else state["team_b"]
@@ -1215,7 +1424,7 @@ def main(page: ft.Page):
 
     # --- KEMENANGAN WO (WALKOVER) ---
     def trigger_wo_victory(e):
-        play_sfx("v_wo")
+        play_festive_with_voice("intro", "v_wo", delay_sec=1.15)
         winner_code = state["selected_team"]
         loser_code = "B" if winner_code == "A" else "A"
         winner_name = state["team_a"] if winner_code == "A" else state["team_b"]
@@ -1267,8 +1476,6 @@ def main(page: ft.Page):
         play_default_fanfare: bool = True,
     ):
         reset_turn_timer(silent=True)
-        if play_default_fanfare:
-            play_sfx("intro")
 
         winner_name = state["team_a"] if winner_code == "A" else state["team_b"]
         loser_name = state["team_b"] if winner_code == "A" else state["team_a"]
@@ -1284,7 +1491,9 @@ def main(page: ft.Page):
         )
 
         if is_apollo and not force_apollo:
-            play_sfx("v_apollo")
+            play_festive_with_voice("sfx_apollo", "v_apollo", delay_sec=1.25)
+        elif play_default_fanfare:
+            play_sfx("intro")
 
         sets_earned = 2 if is_apollo else 1
         target_sets = get_target_sets()
@@ -1414,6 +1623,7 @@ def main(page: ft.Page):
             return
         team = state["selected_team"]
         mode = state["bonus_mode"]
+        prev_score = state["score_a"] if team == "A" else state["score_b"]
 
         if mode == "2x":
             final_pts = base_points * 2
@@ -1429,14 +1639,27 @@ def main(page: ft.Page):
 
         if team == "A":
             state["score_a"] += final_pts
+            new_score = state["score_a"]
         else:
             state["score_b"] += final_pts
+            new_score = state["score_b"]
 
         state["round_num"] += 1
         state["opener_team"] = team
         state["bonus_mode"] = "1x"
         reset_turn_timer(silent=True)
-        play_sfx("click")
+
+        # Efek suara meriah berdasarkan pencapaian poin
+        if new_score < TARGET_SKOR:
+            if mode in ("2x", "+50"):
+                play_sfx("sfx_combo")
+            elif prev_score < 85 <= new_score:
+                play_sfx("sfx_cekih")
+                t_cekih = state["team_a"] if team == "A" else state["team_b"]
+                show_toast(f"🔥 {t_cekih} masuk zona CEKIH ({new_score} poin)!")
+            else:
+                play_sfx("click")
+
         save_state()
         refresh_ui()
 
@@ -1447,7 +1670,7 @@ def main(page: ft.Page):
 
     # --- KALKULATOR POIN BATU BERADU (GAPLE / MACET) ---
     def open_batu_beradu_dialog(e):
-        play_sfx("v_beradu")
+        play_festive_with_voice("sfx_beradu", "v_beradu", delay_sec=0.70)
         closer_team = [state.get("selected_team", "A")]
 
         btn_closer_a = make_button(
@@ -1590,7 +1813,7 @@ def main(page: ft.Page):
                 show_toast("Total sisa mata tidak boleh 0!")
                 return
 
-            _, win_code, win_name, pts, _, log_label, voice_k = evaluate_beradu(va, vb, closer_team[0])
+            outcome, win_code, win_name, pts, _, log_label, voice_k = evaluate_beradu(va, vb, closer_team[0])
 
             record_snapshot(win_code, f"+{pts}", log_label)
             if win_code == "A":
@@ -1602,7 +1825,10 @@ def main(page: ft.Page):
             state["opener_team"] = win_code
             state["bonus_mode"] = "1x"
             reset_turn_timer(silent=True)
-            play_sfx(voice_k)
+            if outcome in ("menang", "kalah"):
+                play_festive_with_voice("sfx_combo", voice_k, delay_sec=0.58)
+            else:
+                play_sfx(voice_k)
             save_state()
             close_dialog(beradu_dlg)
             refresh_ui()
@@ -1678,7 +1904,7 @@ def main(page: ft.Page):
             state["opener_team"] = winner_team
 
         reset_turn_timer(silent=True)
-        play_sfx(voice_key)
+        play_festive_with_voice("sfx_whistle", voice_key, delay_sec=0.52)
         save_state()
         refresh_ui()
 
@@ -1722,7 +1948,7 @@ def main(page: ft.Page):
                 state["minor_a"] = 0
                 state["major_a"] += 1
                 state["score_b"] += 11
-            play_sfx("v_pen11")
+            play_festive_with_voice("sfx_whistle", "v_pen11", delay_sec=0.52)
             save_state()
             refresh_ui()
 
@@ -1788,7 +2014,7 @@ def main(page: ft.Page):
         open_dialog(minor_dlg)
 
     def trigger_apollo_win(e):
-        play_sfx("v_apollo")
+        play_festive_with_voice("sfx_apollo", "v_apollo", delay_sec=1.35)
         team = state["selected_team"]
         team_name = state["team_a"] if team == "A" else state["team_b"]
         opp_score = state["score_b"] if team == "A" else state["score_a"]
@@ -1833,7 +2059,7 @@ def main(page: ft.Page):
         open_dialog(confirm_dlg)
 
     def trigger_seven_balak_win(e):
-        play_sfx("v_7balak")
+        play_festive_with_voice("sfx_7balak", "v_7balak", delay_sec=1.20)
         team = state["selected_team"]
         team_name = state["team_a"] if team == "A" else state["team_b"]
 
@@ -1871,7 +2097,7 @@ def main(page: ft.Page):
         open_dialog(confirm_dlg)
 
     def trigger_false_pass_under_3(e):
-        play_sfx("v_pass_kalah")
+        play_festive_with_voice("sfx_whistle", "v_pass_kalah", delay_sec=0.55)
         winner_team = state["selected_team"]
         loser_team = "B" if winner_team == "A" else "A"
         winner_name = state["team_a"] if winner_team == "A" else state["team_b"]
@@ -2160,8 +2386,16 @@ def main(page: ft.Page):
         opener_badge_text.value = f"🎲 Jalan Pertama R{state['round_num']}: {opener_name}"
         opener_badge_text.color = RED_ALERT if state.get("opener_team", "A") == "A" else BLUE_TEAM
 
-        sound_btn.icon = get_icon("VOLUME_UP" if state.get("sound_on", True) else "VOLUME_OFF")
-        sound_btn.icon_color = EMERALD if state.get("sound_on", True) else TEXT_MUTED
+        sm = state.get("sound_mode", "all")
+        if sm == "all":
+            set_button_label(sound_mode_btn, "🔊 Meriah + Wasit")
+            sound_mode_btn.color = EMERALD
+        elif sm == "voice":
+            set_button_label(sound_mode_btn, "🎙️ Wasit Saja")
+            sound_mode_btn.color = GOLD
+        else:
+            set_button_label(sound_mode_btn, "🔇 Hening")
+            sound_mode_btn.color = TEXT_MUTED
 
         team_a_name_text.value = state["team_a"]
         team_b_name_text.value = state["team_b"]
@@ -2418,7 +2652,7 @@ def main(page: ft.Page):
                 ft.Row(
                     spacing=6,
                     controls=[
-                        sound_btn,
+                        sound_mode_btn,
                         make_button("Pengaturan Meja & Tim", CARD_ACTIVE, GOLD, open_settings_dialog, height=38),
                         make_button("Reset Skor", "#3B181E", RED_ALERT, confirm_reset_round, height=38),
                     ],

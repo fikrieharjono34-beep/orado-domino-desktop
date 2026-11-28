@@ -79,7 +79,7 @@ def make_button(
         weight=ft.FontWeight.BOLD,
         color=color,
         max_lines=1,
-        soft_wrap=False,
+        no_wrap=True,
         overflow=ft.TextOverflow.ELLIPSIS,
         text_align=ft.TextAlign.CENTER,
     )
@@ -148,7 +148,7 @@ def _brass_wave(freq: float, t: float) -> float:
 
 
 def build_chime_sfx() -> dict[str, str]:
-    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_chimes_v12_bo3_opener_setgate")
+    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_chimes_v13_nowrap_fix")
     os.makedirs(sfx_dir, exist_ok=True)
     sr = 44100
     rng = random.Random(101)
@@ -413,7 +413,7 @@ def main(page: ft.Page):
     typing_active = [False]
     saved_matches: list[dict] = []
 
-    STORAGE_KEY = "orado_domino_101_state_v9"
+    STORAGE_KEY = "orado_domino_101_state_v10"
     ARCHIVE_KEY = "orado_domino_101_saved_matches_v1"
 
     def get_target_sets() -> int:
@@ -895,7 +895,7 @@ def main(page: ft.Page):
     # --- UI WIDGETS DINAMIS ---
     match_meta_badge = ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=GOLD)
     round_balak_text = ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=EMERALD)
-    opener_badge_text = ft.Text("", size=11, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY, max_lines=1, soft_wrap=False)
+    opener_badge_text = ft.Text("", size=11, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY, max_lines=1)
 
     team_a_name_text = ft.Text(state["team_a"], size=16, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     team_b_name_text = ft.Text(state["team_b"], size=16, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)

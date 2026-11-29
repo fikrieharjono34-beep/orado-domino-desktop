@@ -1262,6 +1262,8 @@ def run_app_ui(page: ft.Page):
 
     def on_approval_text_change(field_key: str):
         def _handler(e):
+            if not state.get("match_finished"):
+                return
             state[field_key] = e.control.value or ""
             save_state()
         return _handler
@@ -1273,6 +1275,7 @@ def run_app_ui(page: ft.Page):
             value=state.get("referee_name", ""),
             border_color=BORDER_COLOR,
             focused_border_color=GOLD,
+            disabled=True,
             on_change=on_approval_text_change("referee_name"),
         )
     )
@@ -1284,6 +1287,7 @@ def run_app_ui(page: ft.Page):
             value=state.get("red_rep_name", ""),
             border_color=BORDER_COLOR,
             focused_border_color=RED_ALERT,
+            disabled=True,
             on_change=on_approval_text_change("red_rep_name"),
         )
     )
@@ -1295,6 +1299,7 @@ def run_app_ui(page: ft.Page):
             value=state.get("blue_rep_name", ""),
             border_color=BORDER_COLOR,
             focused_border_color=BLUE_TEAM,
+            disabled=True,
             on_change=on_approval_text_change("blue_rep_name"),
         )
     )
@@ -1309,6 +1314,7 @@ def run_app_ui(page: ft.Page):
             max_lines=2,
             border_color=RED_ALERT,
             focused_border_color=GOLD,
+            disabled=True,
             visible=(state.get("referee_decision") == "tidak_setuju"),
             on_change=on_approval_text_change("referee_reject_reason"),
         )
@@ -1324,6 +1330,7 @@ def run_app_ui(page: ft.Page):
             max_lines=2,
             border_color=RED_ALERT,
             focused_border_color=GOLD,
+            disabled=True,
             visible=(state.get("red_decision") == "tidak_setuju"),
             on_change=on_approval_text_change("red_reject_reason"),
         )
@@ -1339,6 +1346,7 @@ def run_app_ui(page: ft.Page):
             max_lines=2,
             border_color=RED_ALERT,
             focused_border_color=GOLD,
+            disabled=True,
             visible=(state.get("blue_decision") == "tidak_setuju"),
             on_change=on_approval_text_change("blue_reject_reason"),
         )
@@ -1361,6 +1369,11 @@ def run_app_ui(page: ft.Page):
     btn_reject_blue = make_button("Tidak Setuju", CARD_ACTIVE, TEXT_PRIMARY, None, expand=True, height=38, font_size=12)
 
     def set_party_decision(party: str, choice: str):
+        if not state.get("match_finished"):
+            play_sfx("sfx_whistle")
+            show_toast("🔒 Kotak pengesahan TTD baru bisa diakses setelah pertandingan selesai!")
+            return
+
         now_str = datetime.now().strftime("%H:%M:%S WIB")
         dec_key_map = {
             "ref": ("referee_decision", "approve_referee_time", "Wasit"),
@@ -2986,7 +2999,21 @@ def run_app_ui(page: ft.Page):
     btn_sanctions_menu = make_button("⚠️ Sanksi & Khusus", "#3B181E", AMBER, open_sanctions_special_dialog, expand=True, height=42, font_size=12)
     btn_undo_quick = make_button("↩ Undo", CARD_ACTIVE, TEXT_PRIMARY, undo_last, height=42, width=88, font_size=12)
 
-    def _update_party_buttons(dec: str, t_str: str, btn_yes, btn_no, reason_field: ft.TextField, sub_txt: ft.Text, label_role: str):
+    def _update_party_buttons(dec: str, t_str: str, btn_yes, btn_no, reason_field: ft.TextField, sub_txt: ft.Text, label_role: str, match_done: bool):
+        btn_yes.disabled = not match_done
+        btn_no.disabled = not match_done
+        if not match_done:
+            set_button_label(btn_yes, "Setujui")
+            btn_yes.bgcolor = CARD_ACTIVE
+            btn_yes.color = TEXT_MUTED
+            set_button_label(btn_no, "Tidak Setuju")
+            btn_no.bgcolor = CARD_ACTIVE
+            btn_no.color = TEXT_MUTED
+            reason_field.visible = False
+            sub_txt.value = "🔒 Terkunci (Laga belum selesai)"
+            sub_txt.color = TEXT_MUTED
+            return
+
         if dec == "setuju":
             set_button_label(btn_yes, "✓ Setuju")
             btn_yes.bgcolor = EMERALD
@@ -3022,6 +3049,7 @@ def run_app_ui(page: ft.Page):
         try:
             normalize_match_bounds()
             locked = is_match_locked()
+            match_done = bool(state.get("match_finished", False))
             is_max = bool(state.get("scoreboard_maximized", False))
             active_tab = state.get("active_tab", "match")
 
@@ -3217,6 +3245,19 @@ def run_app_ui(page: ft.Page):
 
             archive_btn_label.value = f"📂 Buka Arsip & Ekspor Berita Acara ({len(saved_matches)})"
 
+            approval_panel.opacity = 1.0 if match_done else 0.62
+
+            for tf_party in (
+                ref_name_field,
+                red_rep_field,
+                blue_rep_field,
+                ref_reject_reason_field,
+                red_reject_reason_field,
+                blue_reject_reason_field,
+            ):
+                tf_party.disabled = not match_done
+                tf_party.read_only = locked
+
             ref_name_field.value = state.get("referee_name", "")
             red_rep_field.value = state.get("red_rep_name", "")
             blue_rep_field.value = state.get("blue_rep_name", "")
@@ -3228,7 +3269,7 @@ def run_app_ui(page: ft.Page):
             red_team_label_text.value = f"● MERAH ({state['team_a']})"
             blue_team_label_text.value = f"● BIRU ({state['team_b']})"
 
-            finish_tag = " [SELESAI]" if state.get("match_finished") else ""
+            finish_tag = " [SELESAI]" if match_done else " [BERJALAN]"
             approval_summary_text.value = (
                 f"Hasil{finish_tag}: {state['team_a']} vs {state['team_b']} • "
                 f"Set ({state['sets_a']}-{state['sets_b']}) • Poin ({state['score_a']}-{state['score_b']})"
@@ -3238,15 +3279,19 @@ def run_app_ui(page: ft.Page):
             red_dec = state.get("red_decision", "")
             blue_dec = state.get("blue_decision", "")
 
-            _update_party_buttons(ref_dec, state.get("approve_referee_time", ""), btn_approve_ref, btn_reject_ref, ref_reject_reason_field, ref_approve_subtext, "Wasit")
-            _update_party_buttons(red_dec, state.get("approve_red_time", ""), btn_approve_red, btn_reject_red, red_reject_reason_field, red_approve_subtext, "Merah")
-            _update_party_buttons(blue_dec, state.get("approve_blue_time", ""), btn_approve_blue, btn_reject_blue, blue_reject_reason_field, blue_approve_subtext, "Biru")
+            _update_party_buttons(ref_dec, state.get("approve_referee_time", ""), btn_approve_ref, btn_reject_ref, ref_reject_reason_field, ref_approve_subtext, "Wasit", match_done)
+            _update_party_buttons(red_dec, state.get("approve_red_time", ""), btn_approve_red, btn_reject_red, red_reject_reason_field, red_approve_subtext, "Merah", match_done)
+            _update_party_buttons(blue_dec, state.get("approve_blue_time", ""), btn_approve_blue, btn_reject_blue, blue_reject_reason_field, blue_approve_subtext, "Biru", match_done)
 
             decisions = [ref_dec, red_dec, blue_dec]
             approved_count = decisions.count("setuju")
             rejected_count = decisions.count("tidak_setuju")
 
-            if approved_count == 3:
+            if not match_done:
+                approval_status_banner.value = f"🔒 TERKUNCI — Menunggu pertandingan selesai (Target {get_target_sets()} Set menang)"
+                approval_status_banner.color = TEXT_MUTED
+                approval_panel.border = border_all(1, BORDER_COLOR)
+            elif approved_count == 3:
                 approval_status_banner.value = "🔒 SAH & TERKUNCI (3/3 Setuju)"
                 approval_status_banner.color = EMERALD
                 approval_panel.border = border_all(2, EMERALD)
@@ -3255,9 +3300,9 @@ def run_app_ui(page: ft.Page):
                 approval_status_banner.color = RED_ALERT
                 approval_panel.border = border_all(2, RED_ALERT)
             else:
-                approval_status_banner.value = f"⏳ Status Pengesahan: {approved_count}/3 Setuju"
-                approval_status_banner.color = AMBER
-                approval_panel.border = border_all(1, GOLD if state.get("match_finished") else BORDER_COLOR)
+                approval_status_banner.value = f"✍️ TERBUKA — Silakan konfirmasi TTD ({approved_count}/3 Setuju)"
+                approval_status_banner.color = GOLD
+                approval_panel.border = border_all(2, GOLD)
 
             page.update()
         except Exception as exc:

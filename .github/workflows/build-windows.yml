@@ -23,13 +23,25 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Generate App Icon from ORADO Logo
+        run: |
+          python -c "import os; from PIL import Image; paths = ['assets/logo_orado_ok.png', 'logo_orado_ok.png'] + [os.path.join('assets', f) for f in (os.listdir('assets') if os.path.isdir('assets') else []) if f.lower().endswith('.png')]; src = next((p for p in paths if os.path.exists(p)), None); print('Found logo:', src); img = Image.open(src).convert('RGBA') if src else None; img.save('app_icon.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)]) if img else None"
+
       - name: Pack Windows EXE
         shell: cmd
         run: |
           if exist assets (
-            flet pack main.py --name "ORADO_Domino_101" --add-data "assets;assets"
+            if exist app_icon.ico (
+              flet pack main.py --name "ORADO_Domino_101" --icon app_icon.ico --add-data "assets;assets"
+            ) else (
+              flet pack main.py --name "ORADO_Domino_101" --add-data "assets;assets"
+            )
           ) else (
-            flet pack main.py --name "ORADO_Domino_101"
+            if exist app_icon.ico (
+              flet pack main.py --name "ORADO_Domino_101" --icon app_icon.ico
+            ) else (
+              flet pack main.py --name "ORADO_Domino_101"
+            )
           )
 
       - name: Upload EXE Artifact

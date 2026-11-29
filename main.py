@@ -1,10 +1,12 @@
 import asyncio
 import base64
+import ctypes
 from datetime import datetime
 import inspect
 import math
 import os
 import random
+import shutil
 import struct
 import sys
 import tempfile
@@ -229,7 +231,7 @@ def _brass_wave(freq: float, t: float) -> float:
 
 
 def build_chime_sfx() -> dict[str, str]:
-    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_desktop_chimes_v2")
+    sfx_dir = os.path.join(tempfile.gettempdir(), "orado_domino_desktop_chimes_v3")
     os.makedirs(sfx_dir, exist_ok=True)
     sr = 44100
     rng = random.Random(101)
@@ -378,6 +380,16 @@ def build_chime_sfx() -> dict[str, str]:
         "sfx_beradu": drum_path,
         "sfx_whistle": whistle_path,
     }
+
+
+def _mci_send(cmd: str) -> int:
+    try:
+        winmm = getattr(ctypes, "windll", None)
+        if not winmm:
+            return -1
+        return winmm.winmm.mciSendStringW(cmd, None, 0, None)
+    except Exception:
+        return -1
 
 
 def _export_report_file(fname: str, content_str: str) -> str:
@@ -586,18 +598,35 @@ def run_app_ui(page: ft.Page):
         state["approve_blue_time"] = ""
 
     audio_players = {}
+    mci_aliases: dict[str, str] = {}
 
     def init_audio_players():
-        try:
-            AudioClass = getattr(fta, "Audio", None) if fta else None
-            ReleaseMode = getattr(fta, "ReleaseMode", None) if fta else None
-            if not AudioClass:
-                return
+        AudioClass = getattr(fta, "Audio", None) if fta else None
+        ReleaseMode = getattr(fta, "ReleaseMode", None) if fta else None
+        is_win = sys.platform.startswith("win")
+        audio_cache_dir = os.path.join(tempfile.gettempdir(), "orado_domino_desktop_audio_cache_v3")
+        os.makedirs(audio_cache_dir, exist_ok=True)
 
-            def _attach_audio(key: str, src_path: str):
+        def _attach_audio(key: str, src_path: str):
+            if not src_path or not os.path.exists(src_path):
+                return
+            abs_src = os.path.abspath(src_path)
+            if is_win:
+                try:
+                    cached_file = os.path.join(audio_cache_dir, f"{key}{os.path.splitext(abs_src)[1]}")
+                    if not os.path.exists(cached_file) or os.path.getsize(cached_file) != os.path.getsize(abs_src):
+                        shutil.copy2(abs_src, cached_file)
+                    alias = f"orado_snd_{key}"
+                    _mci_send(f"close {alias}")
+                    rc = _mci_send(f'open "{cached_file}" alias {alias}')
+                    if rc == 0:
+                        mci_aliases[key] = alias
+                except Exception:
+                    pass
+            if AudioClass:
                 try:
                     kwargs = {
-                        "src": src_path,
+                        "src": abs_src,
                         "autoplay": False,
                         "volume": 1.0,
                     }
@@ -612,6 +641,7 @@ def run_app_ui(page: ft.Page):
                 except Exception:
                     pass
 
+        try:
             chime_paths = build_chime_sfx()
             for sound_key, wav_path in chime_paths.items():
                 if os.path.exists(wav_path):
@@ -636,10 +666,33 @@ def run_app_ui(page: ft.Page):
             }
             for v_key, asset_name in voice_assets.items():
                 resolved_v = resolve_asset_path(asset_name)
+                if not os.path.exists(resolved_v):
+                    wav_alt = resolve_asset_path(asset_name.replace(".mp3", ".wav"))
+                    if os.path.exists(wav_alt):
+                        resolved_v = wav_alt
                 if os.path.exists(resolved_v):
                     _attach_audio(v_key, resolved_v)
         except Exception:
             pass
+
+    def _trigger_sound_key(key: str) -> bool:
+        alias = mci_aliases.get(key)
+        if alias:
+            _mci_send(f"stop {alias}")
+            _mci_send(f"seek {alias} to start")
+            if _mci_send(f"play {alias}") == 0:
+                return True
+        player = audio_players.get(key)
+        if player:
+            try:
+                if hasattr(page, "run_task"):
+                    page.run_task(_play_sound_async, player)
+                else:
+                    player.play()
+                return True
+            except Exception:
+                pass
+        return False
 
     async def _play_sound_async(player):
         try:
@@ -649,17 +702,13 @@ def run_app_ui(page: ft.Page):
         except Exception:
             pass
 
-    async def _play_combo_sequence_async(sfx_player, voice_player, delay_sec: float):
+    async def _play_combo_sequence_async(sfx_key: str, voice_key: str, delay_sec: float):
         try:
-            if sfx_player:
-                r1 = sfx_player.play()
-                if hasattr(r1, "__await__"):
-                    await r1
+            if sfx_key:
+                _trigger_sound_key(sfx_key)
                 await asyncio.sleep(delay_sec)
-            if voice_player:
-                r2 = voice_player.play()
-                if hasattr(r2, "__await__"):
-                    await r2
+            if voice_key:
+                _trigger_sound_key(voice_key)
         except Exception:
             pass
 
@@ -670,16 +719,8 @@ def run_app_ui(page: ft.Page):
         is_voice = kind.startswith("v_")
         if mode == "voice" and not is_voice and kind != "beep":
             return
-        player = audio_players.get(kind) or (audio_players.get("click") if not is_voice else None)
-        if not player:
-            return
-        try:
-            if hasattr(page, "run_task"):
-                page.run_task(_play_sound_async, player)
-            else:
-                player.play()
-        except Exception:
-            pass
+        if not _trigger_sound_key(kind) and not is_voice:
+            _trigger_sound_key("click")
 
     def play_festive_with_voice(sfx_key: str, voice_key: str, delay_sec: float = 1.05):
         mode = state.get("sound_mode", "all")
@@ -688,16 +729,12 @@ def run_app_ui(page: ft.Page):
         if mode == "voice":
             play_sfx(voice_key)
             return
-        sfx_player = audio_players.get(sfx_key)
-        voice_player = audio_players.get(voice_key)
         try:
             if hasattr(page, "run_task"):
-                page.run_task(_play_combo_sequence_async, sfx_player, voice_player, delay_sec)
+                page.run_task(_play_combo_sequence_async, sfx_key, voice_key, delay_sec)
             else:
-                if sfx_player:
-                    sfx_player.play()
-                elif voice_player:
-                    voice_player.play()
+                if not _trigger_sound_key(sfx_key):
+                    _trigger_sound_key(voice_key)
         except Exception:
             pass
 
@@ -2759,6 +2796,8 @@ def run_app_ui(page: ft.Page):
             btn_snd_voice.color = BG_DARK if s_code == "voice" else TEXT_PRIMARY
             btn_snd_mute.bgcolor = RED_ALERT if s_code == "mute" else CARD_ACTIVE
             btn_snd_mute.color = TEXT_PRIMARY
+            if s_code in ("all", "voice"):
+                _trigger_sound_key("v_2x")
             page.update()
 
         btn_snd_all.on_click = lambda ev: pick_snd("all")

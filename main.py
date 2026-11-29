@@ -5,6 +5,7 @@ import math
 import os
 import random
 import struct
+import sys
 import tempfile
 import traceback
 import wave
@@ -105,6 +106,31 @@ def set_button_label(btn, new_label: str):
             pass
 
 
+def get_asset_search_dirs() -> list[str]:
+    dirs = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        dirs.append(os.path.join(meipass, "assets"))
+        dirs.append(meipass)
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    dirs.append(os.path.join(exe_dir, "assets"))
+    dirs.append(exe_dir)
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    dirs.append(os.path.join(script_dir, "assets"))
+    dirs.append(script_dir)
+    dirs.append(os.path.abspath("assets"))
+    dirs.append(os.path.abspath("."))
+    return dirs
+
+
+def resolve_asset_path(filename: str) -> str:
+    for d in get_asset_search_dirs():
+        candidate = os.path.join(d, filename)
+        if os.path.exists(candidate):
+            return candidate
+    return filename
+
+
 def extract_embedded_logo() -> str | None:
     b64_data = ASSETS_B64.get("logo_orado_ok.png", "").strip()
     if not b64_data:
@@ -118,6 +144,26 @@ def extract_embedded_logo() -> str | None:
         return temp_path
     except Exception:
         return None
+
+
+def find_logo_file() -> str | None:
+    embedded = extract_embedded_logo()
+    if embedded and os.path.exists(embedded):
+        return embedded
+    direct = resolve_asset_path("logo_orado_ok.png")
+    if os.path.exists(direct):
+        return direct
+    for d in get_asset_search_dirs():
+        if not os.path.isdir(d):
+            continue
+        try:
+            for fname in os.listdir(d):
+                low = fname.lower()
+                if low.endswith((".png", ".jpg", ".jpeg", ".ico")) and ("orado" in low or "logo" in low):
+                    return os.path.join(d, fname)
+        except Exception:
+            continue
+    return None
 
 
 def _write_wav(filepath: str, samples: list[int], sample_rate: int = 44100):
@@ -322,12 +368,16 @@ def main(page: ft.Page):
     page.theme_mode = ft.ThemeMode.DARK
     page.padding = 0
 
+    logo_file_path = find_logo_file()
+
     try:
         if hasattr(page, "window") and page.window:
             page.window.width = 1180
             page.window.height = 760
             page.window.min_width = 880
             page.window.min_height = 600
+            if logo_file_path:
+                page.window.icon = logo_file_path
         else:
             page.window_width = 1180
             page.window_height = 760
@@ -545,7 +595,8 @@ def main(page: ft.Page):
             "v_wo": "voice_wo.mp3",
         }
         for v_key, asset_name in voice_assets.items():
-            _attach_audio(v_key, asset_name)
+            resolved_v = resolve_asset_path(asset_name)
+            _attach_audio(v_key, resolved_v)
 
     async def _play_sound_async(player):
         try:
@@ -834,17 +885,14 @@ def main(page: ft.Page):
         )
         open_dialog(disp_dlg)
 
-    embedded_logo_path = extract_embedded_logo()
-    if embedded_logo_path:
-        logo_widget = ft.Image(src=embedded_logo_path, width=36, height=36)
-    elif os.path.exists(os.path.join("assets", "logo_orado_ok.png")):
-        logo_widget = ft.Image(src="logo_orado_ok.png", width=36, height=36)
+    if logo_file_path:
+        logo_widget = ft.Image(src=logo_file_path, width=38, height=38, fit=ft.ImageFit.CONTAIN)
     else:
         logo_widget = ft.Container(
             content=ft.Text("OR", weight=ft.FontWeight.BOLD, size=14, color=BG_DARK),
             bgcolor=GOLD,
-            width=36,
-            height=36,
+            width=38,
+            height=38,
             border_radius=9,
             alignment=align_center(),
         )
@@ -2562,7 +2610,7 @@ def main(page: ft.Page):
         sanc_dlg = ft.AlertDialog(
             modal=True,
             bgcolor=CARD_BG,
-            title=ft.Text(f"⚠️ Sanksi & Keputusan Khusus", color=GOLD, weight=ft.FontWeight.BOLD, size=16),
+            title=ft.Text("⚠️ Sanksi & Keputusan Khusus", color=GOLD, weight=ft.FontWeight.BOLD, size=16),
             content=ft.Column(
                 tight=True,
                 width=460,
@@ -3297,27 +3345,33 @@ def main(page: ft.Page):
         content=score_cards_row,
     )
 
-    maximized_view = ft.Column(
+    maximized_view = ft.Container(
         expand=True,
-        spacing=10,
         padding=pad_sym(12, 8),
-        controls=[
-            maximized_score_holder,
-            max_timer_panel,
-        ],
+        content=ft.Column(
+            expand=True,
+            spacing=10,
+            controls=[
+                maximized_score_holder,
+                max_timer_panel,
+            ],
+        ),
     )
 
-    match_view = ft.Column(
+    match_view = ft.Container(
         expand=True,
-        spacing=10,
         padding=pad_sym(16, 10),
-        scroll=ft.ScrollMode.AUTO,
-        controls=[
-            ft.Container(expand=True, content=score_cards_row),
-            ft.Row(alignment=ft.MainAxisAlignment.CENTER, controls=[opener_pill]),
-            timer_panel,
-            input_panel,
-        ],
+        content=ft.Column(
+            expand=True,
+            spacing=10,
+            scroll=ft.ScrollMode.AUTO,
+            controls=[
+                ft.Container(expand=True, content=score_cards_row),
+                ft.Row(alignment=ft.MainAxisAlignment.CENTER, controls=[opener_pill]),
+                timer_panel,
+                input_panel,
+            ],
+        ),
     )
 
     def build_party_approval_box(title_widget: ft.Control, name_field: ft.TextField, approve_btn, reject_btn, reason_field: ft.TextField, sub_text: ft.Text):
@@ -3436,29 +3490,32 @@ def main(page: ft.Page):
         ),
     )
 
-    report_view = ft.Row(
+    report_view = ft.Container(
         expand=True,
-        spacing=14,
         padding=pad_sym(16, 10),
-        vertical_alignment=ft.CrossAxisAlignment.START,
-        controls=[
-            ft.ListView(
-                expand=5,
-                spacing=10,
-                controls=[
-                    approval_panel,
-                    set_recap_panel,
-                ],
-            ),
-            ft.ListView(
-                expand=6,
-                spacing=10,
-                controls=[
-                    referee_panel,
-                    history_panel,
-                ],
-            ),
-        ],
+        content=ft.Row(
+            expand=True,
+            spacing=14,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+            controls=[
+                ft.ListView(
+                    expand=5,
+                    spacing=10,
+                    controls=[
+                        approval_panel,
+                        set_recap_panel,
+                    ],
+                ),
+                ft.ListView(
+                    expand=6,
+                    spacing=10,
+                    controls=[
+                        referee_panel,
+                        history_panel,
+                    ],
+                ),
+            ],
+        ),
     )
 
     body_host = ft.Container(

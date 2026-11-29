@@ -22,6 +22,55 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install edge-tts
+
+      - name: Generate Deep Male Referee Voices
+        shell: python
+        run: |
+          import asyncio
+          import os
+          import edge_tts
+
+          os.makedirs("assets", exist_ok=True)
+
+          VOICE_SCRIPTS = {
+              "voice_ringan.mp3": "Pelanggaran ringan. Peringatan satu per dua.",
+              "voice_penalti_11.mp3": "Pelanggaran berat. Penalti sebelas poin untuk lawan.",
+              "voice_penalti_25.mp3": "Pelanggaran berat. Penalti dua puluh lima poin untuk lawan.",
+              "voice_pass_palsu_50.mp3": "Pass palsu. Penalti lima puluh poin untuk lawan.",
+              "voice_pass_palsu_kalah.mp3": "Pass palsu sisa tiga batu atau kurang. Lawan menang set.",
+              "voice_apollo.mp3": "Kemenangan mutlak Apollo! Tambahan dua set sekaligus!",
+              "voice_7balak.mp3": "Tujuh balak, satu seri lengkap! Kemenangan sah seratus satu poin.",
+              "voice_2x.mp3": "Bonus dua kali lipat aktif.",
+              "voice_balak50.mp3": "Bonus balak sempurna, tambah lima puluh poin.",
+              "voice_beradu.mp3": "Batu beradu. Hitung sisa mata kedua tim.",
+              "voice_beradu_menang.mp3": "Menang adu batu! Semua sisa mata menjadi poin pemenang.",
+              "voice_beradu_kalah.mp3": "Kalah adu batu! Total sisa mata dikali dua untuk lawan.",
+              "voice_beradu_seri.mp3": "Adu batu seri. Semua sisa mata diberikan kepada lawan.",
+              "voice_waktu_habis.mp3": "Waktu habis! Tiga puluh detik telah berlalu.",
+              "voice_wo.mp3": "Walkover! Kemenangan penuh diberikan kepada tim lawan.",
+          }
+
+          async def build_all_voices():
+              for fname, text in VOICE_SCRIPTS.items():
+                  out_path = os.path.join("assets", fname)
+                  for attempt in range(3):
+                      try:
+                          comm = edge_tts.Communicate(
+                              text=text,
+                              voice="id-ID-ArdiNeural",
+                              pitch="-15Hz",
+                              rate="-5%",
+                          )
+                          await comm.save(out_path)
+                          if os.path.exists(out_path) and os.path.getsize(out_path) > 500:
+                              print(f"Generated deep male voice: {fname}")
+                              break
+                      except Exception as e:
+                          print(f"Attempt {attempt + 1} failed for {fname}: {e}")
+                          await asyncio.sleep(1.5)
+
+          asyncio.run(build_all_voices())
 
       - name: Embed ORADO Logo & Build App Icon
         shell: python

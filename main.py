@@ -1,6 +1,7 @@
 import asyncio
 import base64
 from datetime import datetime
+import inspect
 import math
 import os
 import random
@@ -159,11 +160,49 @@ def find_logo_file() -> str | None:
         try:
             for fname in os.listdir(d):
                 low = fname.lower()
-                if low.endswith((".png", ".jpg", ".jpeg", ".ico")) and ("orado" in low or "logo" in low):
+                if low.endswith((".png", ".jpg", ".jpeg", ".ico", ".webp")) and ("orado" in low or "logo" in low):
                     return os.path.join(d, fname)
         except Exception:
             continue
     return None
+
+
+def build_logo_widget(logo_file_path: str | None) -> ft.Control:
+    b64_data = ASSETS_B64.get("logo_orado_ok.png", "").strip()
+    if "," in b64_data:
+        b64_data = b64_data.split(",", 1)[1]
+
+    fit_enum = getattr(ft, "BoxFit", None) or getattr(ft, "ImageFit", None)
+    fit_val = getattr(fit_enum, "CONTAIN", None) if fit_enum else None
+
+    try:
+        sig_params = inspect.signature(ft.Image.__init__).parameters
+    except Exception:
+        sig_params = {}
+
+    if b64_data or (logo_file_path and os.path.exists(logo_file_path)):
+        try:
+            img_kwargs = {"width": 40, "height": 40}
+            if fit_val is not None and "fit" in sig_params:
+                img_kwargs["fit"] = fit_val
+            if b64_data and "src_base64" in sig_params:
+                img_kwargs["src_base64"] = b64_data
+            elif logo_file_path and os.path.exists(logo_file_path):
+                img_kwargs["src"] = logo_file_path
+            elif b64_data:
+                img_kwargs["src"] = b64_data
+            return ft.Image(**img_kwargs)
+        except Exception:
+            pass
+
+    return ft.Container(
+        content=ft.Text("OR", weight=ft.FontWeight.BOLD, size=14, color=BG_DARK),
+        bgcolor=GOLD,
+        width=40,
+        height=40,
+        border_radius=9,
+        alignment=align_center(),
+    )
 
 
 def _write_wav(filepath: str, samples: list[int], sample_rate: int = 44100):
@@ -362,7 +401,7 @@ def _export_report_file(fname: str, content_str: str) -> str:
     raise OSError("Tidak dapat menulis file ke folder Documents / Downloads.")
 
 
-def main(page: ft.Page):
+def run_app_ui(page: ft.Page):
     page.title = "ORADO Domino 101 — Desktop Scoreboard"
     page.bgcolor = BG_DARK
     page.theme_mode = ft.ThemeMode.DARK
@@ -376,7 +415,7 @@ def main(page: ft.Page):
             page.window.height = 760
             page.window.min_width = 880
             page.window.min_height = 600
-            if logo_file_path:
+            if logo_file_path and os.path.exists(logo_file_path):
                 page.window.icon = logo_file_path
         else:
             page.window_width = 1180
@@ -549,54 +588,58 @@ def main(page: ft.Page):
     audio_players = {}
 
     def init_audio_players():
-        AudioClass = getattr(fta, "Audio", None) if fta else None
-        ReleaseMode = getattr(fta, "ReleaseMode", None) if fta else None
-        if not AudioClass:
-            return
+        try:
+            AudioClass = getattr(fta, "Audio", None) if fta else None
+            ReleaseMode = getattr(fta, "ReleaseMode", None) if fta else None
+            if not AudioClass:
+                return
 
-        def _attach_audio(key: str, src_path: str):
-            try:
-                kwargs = {
-                    "src": src_path,
-                    "autoplay": False,
-                    "volume": 1.0,
-                }
-                if ReleaseMode and hasattr(ReleaseMode, "STOP"):
-                    kwargs["release_mode"] = ReleaseMode.STOP
-                player = AudioClass(**kwargs)
-                if hasattr(page, "services"):
-                    page.services.append(player)
-                else:
-                    page.overlay.append(player)
-                audio_players[key] = player
-            except Exception:
-                pass
+            def _attach_audio(key: str, src_path: str):
+                try:
+                    kwargs = {
+                        "src": src_path,
+                        "autoplay": False,
+                        "volume": 1.0,
+                    }
+                    if ReleaseMode and hasattr(ReleaseMode, "STOP"):
+                        kwargs["release_mode"] = ReleaseMode.STOP
+                    player = AudioClass(**kwargs)
+                    if hasattr(page, "services"):
+                        page.services.append(player)
+                    else:
+                        page.overlay.append(player)
+                    audio_players[key] = player
+                except Exception:
+                    pass
 
-        chime_paths = build_chime_sfx()
-        for sound_key, wav_path in chime_paths.items():
-            if os.path.exists(wav_path):
-                _attach_audio(sound_key, wav_path)
+            chime_paths = build_chime_sfx()
+            for sound_key, wav_path in chime_paths.items():
+                if os.path.exists(wav_path):
+                    _attach_audio(sound_key, wav_path)
 
-        voice_assets = {
-            "v_ringan": "voice_ringan.mp3",
-            "v_pen11": "voice_penalti_11.mp3",
-            "v_pen25": "voice_penalti_25.mp3",
-            "v_pass50": "voice_pass_palsu_50.mp3",
-            "v_pass_kalah": "voice_pass_palsu_kalah.mp3",
-            "v_apollo": "voice_apollo.mp3",
-            "v_7balak": "voice_7balak.mp3",
-            "v_2x": "voice_2x.mp3",
-            "v_balak50": "voice_balak50.mp3",
-            "v_beradu": "voice_beradu.mp3",
-            "v_beradu_menang": "voice_beradu_menang.mp3",
-            "v_beradu_kalah": "voice_beradu_kalah.mp3",
-            "v_beradu_seri": "voice_beradu_seri.mp3",
-            "v_waktu_habis": "voice_waktu_habis.mp3",
-            "v_wo": "voice_wo.mp3",
-        }
-        for v_key, asset_name in voice_assets.items():
-            resolved_v = resolve_asset_path(asset_name)
-            _attach_audio(v_key, resolved_v)
+            voice_assets = {
+                "v_ringan": "voice_ringan.mp3",
+                "v_pen11": "voice_penalti_11.mp3",
+                "v_pen25": "voice_penalti_25.mp3",
+                "v_pass50": "voice_pass_palsu_50.mp3",
+                "v_pass_kalah": "voice_pass_palsu_kalah.mp3",
+                "v_apollo": "voice_apollo.mp3",
+                "v_7balak": "voice_7balak.mp3",
+                "v_2x": "voice_2x.mp3",
+                "v_balak50": "voice_balak50.mp3",
+                "v_beradu": "voice_beradu.mp3",
+                "v_beradu_menang": "voice_beradu_menang.mp3",
+                "v_beradu_kalah": "voice_beradu_kalah.mp3",
+                "v_beradu_seri": "voice_beradu_seri.mp3",
+                "v_waktu_habis": "voice_waktu_habis.mp3",
+                "v_wo": "voice_wo.mp3",
+            }
+            for v_key, asset_name in voice_assets.items():
+                resolved_v = resolve_asset_path(asset_name)
+                if os.path.exists(resolved_v):
+                    _attach_audio(v_key, resolved_v)
+        except Exception:
+            pass
 
     async def _play_sound_async(player):
         try:
@@ -885,17 +928,7 @@ def main(page: ft.Page):
         )
         open_dialog(disp_dlg)
 
-    if logo_file_path:
-        logo_widget = ft.Image(src=logo_file_path, width=38, height=38, fit=ft.ImageFit.CONTAIN)
-    else:
-        logo_widget = ft.Container(
-            content=ft.Text("OR", weight=ft.FontWeight.BOLD, size=14, color=BG_DARK),
-            bgcolor=GOLD,
-            width=38,
-            height=38,
-            border_radius=9,
-            alignment=align_center(),
-        )
+    logo_widget = build_logo_widget(logo_file_path)
 
     match_meta_badge = ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=GOLD, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
     opener_badge_text = ft.Text("", size=12, weight=ft.FontWeight.BOLD, color=TEXT_PRIMARY, max_lines=1)
@@ -3649,6 +3682,28 @@ def main(page: ft.Page):
     apply_responsive_layout(force=True)
     refresh_ui()
     init_audio_players()
+
+
+def main(page: ft.Page):
+    try:
+        run_app_ui(page)
+    except Exception as e:
+        page.bgcolor = BG_DARK
+        page.add(
+            ft.Container(
+                padding=20,
+                bgcolor="#451218",
+                border_radius=12,
+                content=ft.Column(
+                    spacing=8,
+                    controls=[
+                        ft.Text("Error Aplikasi ORADO Desktop:", size=16, weight=ft.FontWeight.BOLD, color=GOLD),
+                        ft.Text(f"{e}\n\n{traceback.format_exc()}", size=12, color=TEXT_PRIMARY, selectable=True),
+                    ],
+                ),
+            )
+        )
+        page.update()
 
 
 if __name__ == "__main__":

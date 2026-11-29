@@ -23,25 +23,61 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Generate App Icon from ORADO Logo
+      - name: Embed ORADO Logo & Build App Icon
+        shell: python
         run: |
-          python -c "import os; from PIL import Image; paths = ['assets/logo_orado_ok.png', 'logo_orado_ok.png'] + [os.path.join('assets', f) for f in (os.listdir('assets') if os.path.isdir('assets') else []) if f.lower().endswith('.png')]; src = next((p for p in paths if os.path.exists(p)), None); print('Found logo:', src); img = Image.open(src).convert('RGBA') if src else None; img.save('app_icon.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)]) if img else None"
+          import base64, os
+          from PIL import Image
+
+          os.makedirs("assets", exist_ok=True)
+          candidates = []
+          for root, _, files in os.walk("."):
+              if ".git" in root or ".github" in root:
+                  continue
+              for f in files:
+                  low = f.lower()
+                  if low.endswith((".png", ".jpg", ".jpeg", ".webp", ".ico")):
+                      full_p = os.path.join(root, f)
+                      score = 0
+                      if "orado" in low:
+                          score += 10
+                      if "logo" in low:
+                          score += 5
+                      if low.endswith(".png"):
+                          score += 2
+                      candidates.append((score, full_p))
+
+          candidates.sort(key=lambda x: x[0], reverse=True)
+          print("Logo candidates found:", candidates)
+
+          if candidates:
+              best_logo = candidates[0][1]
+              img = Image.open(best_logo).convert("RGBA")
+              target_png = os.path.join("assets", "logo_orado_ok.png")
+              img.save(target_png, format="PNG")
+              img.save(
+                  "app_icon.ico",
+                  format="ICO",
+                  sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+              )
+              with open(target_png, "rb") as f_png:
+                  b64_str = base64.b64encode(f_png.read()).decode("ascii")
+              with open("main.py", "r", encoding="utf-8") as f_py:
+                  code = f_py.read()
+              code = code.replace('"logo_orado_ok.png": ""', f'"logo_orado_ok.png": "{b64_str}"', 1)
+              with open("main.py", "w", encoding="utf-8") as f_py:
+                  f_py.write(code)
+              print("Successfully embedded logo & generated app_icon.ico from:", best_logo)
+          else:
+              print("WARNING: No image file found in repository!")
 
       - name: Pack Windows EXE
         shell: cmd
         run: |
-          if exist assets (
-            if exist app_icon.ico (
-              flet pack main.py --name "ORADO_Domino_101" --icon app_icon.ico --add-data "assets;assets"
-            ) else (
-              flet pack main.py --name "ORADO_Domino_101" --add-data "assets;assets"
-            )
+          if exist app_icon.ico (
+            flet pack main.py --name "ORADO_Domino_101" --icon app_icon.ico --add-data "assets;assets"
           ) else (
-            if exist app_icon.ico (
-              flet pack main.py --name "ORADO_Domino_101" --icon app_icon.ico
-            ) else (
-              flet pack main.py --name "ORADO_Domino_101"
-            )
+            flet pack main.py --name "ORADO_Domino_101" --add-data "assets;assets"
           )
 
       - name: Upload EXE Artifact

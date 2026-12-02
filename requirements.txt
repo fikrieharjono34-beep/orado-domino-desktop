@@ -1,4 +1,1 @@
-flet
-flet-audio
-pyinstaller
-pillow
+flet==0.28.3

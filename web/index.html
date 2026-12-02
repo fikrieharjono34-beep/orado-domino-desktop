@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>ORADO Domino 101</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #060A12;
+      overflow: hidden;
+    }
+    #orado-fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9999;
+    }
+    #orado-audio-unlock {
+      position: fixed;
+      top: 44px;
+      right: 12px;
+      z-index: 10000;
+      background: rgba(15, 23, 42, 0.92);
+      color: #FDE047;
+      border: 1px solid rgba(253, 224, 71, 0.7);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="orado-fx-canvas"></canvas>
+  <button id="orado-audio-unlock" type="button">🔊 Ketuk Aktifkan Suara Wasit</button>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var audioCtx = null;
+      var wakeLockSentinel = null;
+      var lastSeq = 0;
+      var unlockBtn = document.getElementById("orado-audio-unlock");
+
+      function getAudioCtx() {
+        try {
+          if (!audioCtx) {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) audioCtx = new AC();
+          }
+          if (audioCtx && audioCtx.state === "suspended") {
+            audioCtx.resume().catch(function () {});
+          }
+        } catch (e) {}
+        return audioCtx;
+      }
+
+      function unlockMedia() {
+        var ctx = getAudioCtx();
+        if (unlockBtn) unlockBtn.style.display = "none";
+        if (ctx) {
+          try {
+            var buf = ctx.createBuffer(1, 220, ctx.sampleRate || 22050);
+            var src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(ctx.destination);
+            src.start(0);
+          } catch (e) {}
+        }
+        try {
+          if (window.speechSynthesis) {
+            if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+            window.speechSynthesis.getVoices();
+          }
+        } catch (e) {}
+      }
+
+      if (unlockBtn) {
+        unlockBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          unlockMedia();
+          playSfx("sfx_big_score");
+          playVoice("skor_besar");
+        });
+      }
+
+      ["pointerdown", "touchstart", "mousedown", "click"].forEach(function (evt) {
+        window.addEventListener(evt, unlockMedia, { passive: true, capture: true });
+      });
+
+      function playTone(freq, dur, wave, vol, delay, endFreq) {
+        var ctx = getAudioCtx();
+        if (!ctx) return;
+        try {
+          var t0 = ctx.currentTime + (delay || 0);
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = wave || "triangle";
+          osc.frequency.setValueAtTime(freq, t0);
+          if (endFreq && endFreq > 0) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(vol || 0.25, t0 + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.03);
+        } catch (e) {}
+      }
+
+      function playSfx(key) {
+        switch (key) {
+          case "click":
+            playTone(860, 0.045, "triangle", 0.18, 0, 560);
+            break;
+          case "beep":
+            playTone(1046.5, 0.08, "sine", 0.22, 0);
+            playTone(1318.5, 0.1, "sine", 0.22, 0.09);
+            break;
+          case "tick_321":
+            playTone(987.77, 0.08, "square", 0.18, 0, 740);
+            break;
+          case "sfx_score_pop":
+            playTone(523.25, 0.1, "triangle", 0.25, 0);
+            playTone(783.99, 0.16, "triangle", 0.28, 0.09);
+            break;
+          case "sfx_big_score":
+            playTone(523.25, 0.12, "triangle", 0.28, 0);
+            playTone(659.25, 0.12, "triangle", 0.28, 0.1);
+            playTone(783.99, 0.12, "triangle", 0.3, 0.2);
+            playTone(1046.5, 0.28, "sawtooth", 0.24, 0.3);
+            break;
+          case "sfx_combo":
+            playTone(659.25, 0.09, "sine", 0.24, 0);
+            playTone(987.77, 0.14, "triangle", 0.26, 0.08);
+            break;
+          case "sfx_beradu":
+            playTone(220, 0.18, "sawtooth", 0.25, 0, 110);
+            playTone(880, 0.16, "square", 0.2, 0.14, 440);
+            break;
+          case "sfx_apollo":
+            playTone(440, 0.14, "sawtooth", 0.25, 0);
+            playTone(659.25, 0.14, "sawtooth", 0.25, 0.12);
+            playTone(880, 0.16, "triangle", 0.28, 0.24);
+            playTone(1318.5, 0.35, "triangle", 0.3, 0.38);
+            break;
+          case "sfx_7balak":
+            playTone(587.33, 0.11, "triangle", 0.26, 0);
+            playTone(880, 0.11, "triangle", 0.26, 0.1);
+            playTone(1174.66, 0.28, "sine", 0.3, 0.2);
+            break;
+          case "sfx_whistle":
+            playTone(2480, 0.14, "sine", 0.26, 0, 2680);
+            playTone(2480, 0.18, "sine", 0.26, 0.18, 2300);
+            break;
+          case "intro":
+            playTone(392.0, 0.12, "triangle", 0.24, 0);
+            playTone(523.25, 0.12, "triangle", 0.26, 0.12);
+            playTone(659.25, 0.22, "triangle", 0.28, 0.24);
+            break;
+          default:
+            playTone(700, 0.08, "triangle", 0.2, 0);
+        }
+      }
+
+      var VOICE_LINES = {
+        "2x": "Mode dua kali ujung aktif.",
+        "balak50": "Bonus balak lima puluh aktif.",
+        "kritis": "Perhatian! Skor kritis di atas delapan puluh lima.",
+        "skor_besar": "Poin besar masuk!",
+        "menang_set": "Set selesai! Selamat kepada pemenang set.",
+        "menang_laga": "Pertandingan selesai! Juara telah ditentukan.",
+        "beradu": "Batu beradu dimulai!",
+        "beradu_menang": "Pemanggil menang adu! Total semua batu masuk.",
+        "beradu_kalah": "Pemanggil kalah adu! Penalti dua kali lipat ke lawan.",
+        "beradu_seri": "Batu beradu seri! Poin masuk ke lawan.",
+        "apollo": "Apollo! Dua set langsung!",
+        "7balak": "Tujuh balak! Kunci seratus satu poin!",
+        "ringan": "Peringatan pelanggaran ringan.",
+        "penalti_11": "Penalti sebelas poin untuk lawan.",
+        "penalti_25": "Penalti dua puluh lima poin untuk lawan.",
+        "pass_palsu_50": "Pass palsu! Penalti lima puluh poin untuk lawan.",
+        "pass_palsu_kalah": "Pass palsu berat! Lawan memenangkan set.",
+        "wo": "Walkover! Lawan memenangkan pertandingan.",
+        "10_detik": "Sepuluh detik lagi.",
+        "waktu_habis": "Waktu habis!",
+        "balak_0": "Pembuka balak kosong kosong.",
+        "balak_1": "Pembuka balak satu satu.",
+        "balak_2": "Pembuka balak dua dua.",
+        "balak_3": "Pembuka balak tiga tiga.",
+        "balak_4": "Pembuka balak empat empat.",
+        "balak_5": "Pembuka balak lima lima.",
+        "balak_6": "Pembuka balak enam enam."
+      };
+
+      function playVoice(key) {
+        var txt = VOICE_LINES[key] || String(key || "");
+        if (!txt || !window.speechSynthesis) return;
+        try {
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+          window.speechSynthesis.cancel();
+          var u = new SpeechSynthesisUtterance(txt);
+          var vs = window.speechSynthesis.getVoices() || [];
+          for (var i = 0; i < vs.length; i++) {
+            var lang = (vs[i].lang || "").toLowerCase();
+            if (lang.indexOf("id") === 0 || lang.indexOf("in-") === 0) {
+              u.voice = vs[i];
+              break;
+            }
+          }
+          u.lang = "id-ID";
+          u.rate = 1.02;
+          u.volume = 1.0;
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+
+      var fxCanvas = document.getElementById("orado-fx-canvas");
+      var fxCtx = fxCanvas ? fxCanvas.getContext("2d") : null;
+      var particles = [];
+      var bolts = [];
+      var animRunning = false;
+
+      function resizeFx() {
+        if (!fxCanvas) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = window.innerWidth || 1000;
+        var h = window.innerHeight || 600;
+        fxCanvas.width = Math.floor(w * dpr);
+        fxCanvas.height = Math.floor(h * dpr);
+        if (fxCtx) fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", resizeFx);
+      resizeFx();
+
+      function buildBoltPts(x0, y0, x1, y1, disp, depth) {
+        var pts = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+        for (var d = 0; d < depth; d++) {
+          var next = [pts[0]];
+          for (var i = 0; i < pts.length - 1; i++) {
+            var a = pts[i], b = pts[i + 1];
+            next.push({
+              x: (a.x + b.x) * 0.5 + (Math.random() * 2 - 1) * disp,
+              y: (a.y + b.y) * 0.5 + (Math.random() * 2 - 1) * disp * 0.35
+            });
+            next.push(b);
+          }
+          pts = next;
+          disp *= 0.52;
+        }
+        return pts;
+      }
+
+      function spawnLightning(side) {
+        var w = window.innerWidth || 1000;
+        var h = window.innerHeight || 600;
+        var cx = side === "left" ? w * 0.25 : (side === "right" ? w * 0.75 : w * 0.5);
+        var sx = cx + (Math.random() * 40 - 20);
+        var ex = cx + (Math.random() * 30 - 15);
+        var ey = h * 0.88;
+        var mainPts = buildBoltPts(sx, h * 0.08, ex, ey, 42, 5);
+        var branches = [];
+        [0.3, 0.6].forEach(function (r, idx) {
+          var node = mainPts[Math.min(mainPts.length - 1, Math.floor(mainPts.length * r))];
+          var dir = idx % 2 === 0 ? -1 : 1;
+          branches.push(buildBoltPts(node.x, node.y, node.x + dir * (65 + Math.random() * 85), Math.min(h * 0.94, node.y + 85), 20, 4));
+        });
+        bolts.push({ main: mainPts, branches: branches, life: 1.0 });
+        for (var s = 0; s < 30; s++) {
+          var ang = Math.random() * Math.PI * 2;
+          var spd = 2.0 + Math.random() * 6.5;
+          particles.push({
+            kind: "spark", x: cx + (Math.random() * 140 - 70), y: h * 0.5 + (Math.random() * 160 - 80),
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.5,
+            size: 2.5 + Math.random() * 2.5,
+            color: s % 2 === 0 ? "#F87171" : "#60A5FA",
+            alpha: 1.0, decay: 0.024
+          });
+        }
+        startLoop();
+      }
+
+      function spawnFx(fxName, side) {
+        var w = window.innerWidth || 1000;
+        var h = window.innerHeight || 600;
+        var cx = side === "left" ? w * 0.25 : (side === "right" ? w * 0.75 : w * 0.5);
+        var cy = h * 0.48;
+        var colors = ["#FDE047", "#38BDF8", "#10B981", "#EF4444", "#A855F7", "#F97316", "#FFFFFF"];
+
+        if (fxName === "confetti_grand" || fxName === "confetti_set") {
+          var cnt = fxName === "confetti_grand" ? 95 : 50;
+          for (var i = 0; i < cnt; i++) {
+            var a = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.4;
+            var sp = 4 + Math.random() * 10;
+            particles.push({
+              kind: "confetti", x: cx + (Math.random() - 0.5) * 120, y: h * 0.55,
+              vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 3.5,
+              w: 7 + Math.random() * 6, h: 5 + Math.random() * 5,
+              rot: Math.random() * 6.28, vRot: (Math.random() - 0.5) * 0.24,
+              color: colors[i % colors.length], alpha: 1.0, decay: 0.012
+            });
+          }
+        } else if (fxName === "beradu_clash") {
+          for (var b = 0; b < 34; b++) {
+            var aB = Math.random() * Math.PI * 2;
+            var spB = 2 + Math.random() * 6;
+            particles.push({
+              kind: "spark", x: w * 0.5 + (Math.random() - 0.5) * 180, y: h * 0.48 + (Math.random() - 0.5) * 180,
+              vx: Math.cos(aB) * spB, vy: Math.sin(aB) * spB,
+              size: 3 + Math.random() * 2.5,
+              color: b % 2 === 0 ? "#EF4444" : "#3B82F6",
+              alpha: 1.0, decay: 0.02
+            });
+          }
+        } else {
+          for (var j = 0; j < 28; j++) {
+            var a2 = (j / 28) * Math.PI * 2;
+            var sp2 = 2.5 + Math.random() * 6;
+            particles.push({
+              kind: "spark", x: cx, y: cy,
+              vx: Math.cos(a2) * sp2, vy: Math.sin(a2) * sp2,
+              size: 3 + Math.random() * 3.5,
+              color: colors[j % colors.length], alpha: 1.0, decay: 0.022
+            });
+          }
+        }
+        startLoop();
+      }
+
+      function drawBoltLine(pts, w1, w2, w3, alpha) {
+        if (!fxCtx || !pts || pts.length < 2) return;
+        fxCtx.save();
+        fxCtx.lineCap = "round";
+        fxCtx.lineJoin = "round";
+        fxCtx.globalAlpha = Math.max(0, alpha);
+        fxCtx.beginPath();
+        fxCtx.moveTo(pts[0].x, pts[0].y);
+        for (var i = 1; i < pts.length; i++) fxCtx.lineTo(pts[i].x, pts[i].y);
+        fxCtx.strokeStyle = "rgba(37, 99, 235, 0.55)";
+        fxCtx.lineWidth = w1;
+        fxCtx.stroke();
+        fxCtx.strokeStyle = "rgba(56, 189, 248, 0.95)";
+        fxCtx.lineWidth = w2;
+        fxCtx.stroke();
+        fxCtx.strokeStyle = "#FFFFFF";
+        fxCtx.lineWidth = w3;
+        fxCtx.stroke();
+        fxCtx.restore();
+      }
+
+      function tickFx() {
+        if (!fxCtx || !fxCanvas) { animRunning = false; return; }
+        var w = window.innerWidth || 1000;
+        var h = window.innerHeight || 600;
+        fxCtx.clearRect(0, 0, w, h);
+
+        for (var b = bolts.length - 1; b >= 0; b--) {
+          var blt = bolts[b];
+          drawBoltLine(blt.main, 16, 7, 2.5, blt.life);
+          for (var br = 0; br < blt.branches.length; br++) {
+            drawBoltLine(blt.branches[br], 8, 3.5, 1.3, blt.life * 0.9);
+          }
+          blt.life -= 0.055;
+          if (blt.life <= 0) bolts.splice(b, 1);
+        }
+
+        for (var p = particles.length - 1; p >= 0; p--) {
+          var pt = particles[p];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          if (pt.kind === "confetti") {
+            pt.vy += 0.22;
+            pt.rot += pt.vRot;
+            fxCtx.save();
+            fxCtx.globalAlpha = Math.max(0, pt.alpha);
+            fxCtx.translate(pt.x, pt.y);
+            fxCtx.rotate(pt.rot);
+            fxCtx.fillStyle = pt.color;
+            fxCtx.fillRect(-pt.w * 0.5, -pt.h * 0.5, pt.w, pt.h);
+            fxCtx.restore();
+          } else {
+            pt.vy += 0.06;
+            fxCtx.save();
+            fxCtx.globalAlpha = Math.max(0, pt.alpha);
+            fxCtx.fillStyle = pt.color;
+            fxCtx.beginPath();
+            fxCtx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+            fxCtx.fill();
+            fxCtx.restore();
+          }
+          pt.alpha -= pt.decay;
+          if (pt.alpha <= 0 || pt.y > h + 40) particles.splice(p, 1);
+        }
+
+        if (bolts.length > 0 || particles.length > 0) requestAnimationFrame(tickFx);
+        else { animRunning = false; fxCtx.clearRect(0, 0, w, h); }
+      }
+
+      function startLoop() {
+        if (!animRunning) { animRunning = true; requestAnimationFrame(tickFx); }
+      }
+
+      function escHtml(s) {
+        return String(s || "").replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+
+      function openPdfA4Report(d) {
+        var setsHtml = (d.set_summary && d.set_summary.length)
+          ? d.set_summary.map(function (row) { return "<li>" + escHtml(row) + "</li>"; }).join("")
+          : "<li>Belum ada set selesai.</li>";
+        var logsHtml = (d.logs && d.logs.length)
+          ? d.logs.map(function (row) { return "<div>" + escHtml(row) + "</div>"; }).join("")
+          : "<div>-</div>";
+        var rosterA = d.match_mode === "2V2" ? (escHtml(d.player_a1) + " &amp; " + escHtml(d.player_a2)) : escHtml(d.player_a1);
+        var rosterB = d.match_mode === "2V2" ? (escHtml(d.player_b1) + " &amp; " + escHtml(d.player_b2)) : escHtml(d.player_b1);
+
+        var html = [
+          "<!DOCTYPE html><html lang='id'><head><meta charset='UTF-8'>",
+          "<title>Berita Acara ORADO - " + escHtml(d.table_no) + "</title>",
+          "<style>",
+          "@page { size: A4 portrait; margin: 16mm; }",
+          "body { font-family: Arial, Helvetica, sans-serif; color: #0F172A; margin: 0; padding: 16px; }",
+          ".kop { border-bottom: 3px double #0F172A; padding-bottom: 10px; margin-bottom: 14px; text-align: center; }",
+          ".kop h1 { margin: 0; font-size: 18px; letter-spacing: 0.5px; }",
+          ".kop h2 { margin: 4px 0 0; font-size: 14px; font-weight: normal; }",
+          ".meta { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 12px; }",
+          ".meta td { padding: 4px 6px; }",
+          ".score-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; }",
+          ".score-table th, .score-table td { border: 1px solid #334155; padding: 8px; text-align: center; }",
+          ".score-table th { background: #E2E8F0; }",
+          ".box { border: 1px solid #94A3B8; padding: 10px; border-radius: 6px; margin-bottom: 14px; font-size: 11.5px; }",
+          ".logs { font-family: monospace; font-size: 10.5px; max-height: 280px; overflow: hidden; line-height: 1.45; }",
+          ".signs { width: 100%; border-collapse: collapse; margin-top: 24px; text-align: center; font-size: 12px; }",
+          ".signs td { width: 33.3%; padding: 8px; vertical-align: top; }",
+          ".sig-space { height: 54px; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #059669; }",
+          "</style></head><body>",
+          "<div class='kop'><h1>ORGANISASI DOMINO INDONESIA (ORADO)</h1><h2>BERITA ACARA HASIL PERTANDINGAN RESMI</h2></div>",
+          "<table class='meta'>",
+          "<tr><td><b>Turnamen:</b> " + escHtml(d.event_name) + "</td><td><b>Waktu Cetak:</b> " + escHtml(d.timestamp) + "</td></tr>",
+          "<tr><td><b>Meja / Babak:</b> " + escHtml(d.table_no) + " • " + escHtml(d.stage_name) + "</td><td><b>Kategori / Format:</b> " + escHtml(d.match_mode) + " • " + escHtml(d.format) + "</td></tr>",
+          "</table>",
+          "<table class='score-table'>",
+          "<tr><th>SUDUT</th><th>NAMA TIM / PASANGAN</th><th>PEMAIN</th><th>SET</th><th>POIN AKHIR</th></tr>",
+          "<tr><td><b>MERAH</b></td><td>" + escHtml(d.team_a) + "</td><td>" + rosterA + "</td><td><b>" + escHtml(d.sets_a) + "</b></td><td><b>" + escHtml(d.score_a) + "</b></td></tr>",
+          "<tr><td><b>BIRU</b></td><td>" + escHtml(d.team_b) + "</td><td>" + rosterB + "</td><td><b>" + escHtml(d.sets_b) + "</b></td><td><b>" + escHtml(d.score_b) + "</b></td></tr>",
+          "</table>",
+          "<div class='box'><b>STATUS KEPUTUSAN:</b> " + escHtml(d.status_label) + "<br><br><b>REKAPITULASI PER SET:</b><ul>" + setsHtml + "</ul></div>",
+          "<div class='box'><b>KRONOLOGI PERTANDINGAN:</b><div class='logs'>" + logsHtml + "</div></div>",
+          "<table class='signs'><tr>",
+          "<td>Kapten / Perwakilan Merah<div class='sig-space'>[" + escHtml(d.red_dec) + "]</div><u>" + escHtml(d.red_name) + "</u></td>",
+          "<td>Wasit Utama Pertandingan<div class='sig-space'>[" + escHtml(d.ref_dec) + "]</div><u>" + escHtml(d.ref_name) + "</u></td>",
+          "<td>Kapten / Perwakilan Biru<div class='sig-space'>[" + escHtml(d.blue_dec) + "]</div><u>" + escHtml(d.blue_name) + "</u></td>",
+          "</tr></table>",
+          "<script>window.onload = function () { setTimeout(function () { window.print(); }, 350); };<\/script>",
+          "</body></html>"
+        ].join("");
+
+        var w = window.open("", "_blank");
+        if (w) {
+          w.document.open();
+          w.document.write(html);
+          w.document.close();
+        } else {
+          var blob = new Blob([html], { type: "text/html;charset=utf-8" });
+          var url = URL.createObjectURL(blob);
+          window.location.href = url;
+        }
+      }
+
+      window.oradoBridge = function (msg) {
+        if (!msg) return;
+        if (typeof msg === "string") {
+          try { msg = JSON.parse(msg); } catch (e) { return; }
+        }
+        if (!msg.cmd) return;
+        var seq = Number(msg.seq || 0);
+        if (seq > 0 && seq <= lastSeq) return;
+        if (seq > 0) lastSeq = seq;
+
+        var d = msg.data || {};
+        switch (msg.cmd) {
+          case "sfx":
+            playSfx(d.key);
+            break;
+          case "voice":
+            playVoice(d.key);
+            break;
+          case "thor_lightning":
+            spawnLightning(d.side || "center");
+            break;
+          case "visual_fx":
+            spawnFx(d.fx, d.side || "center");
+            break;
+          case "theme":
+            document.body.style.backgroundColor = d.daylight ? "#F1F5F9" : "#060A12";
+            break;
+          case "fullscreen":
+            try {
+              var el = document.documentElement;
+              if (d.enabled) {
+                if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+                else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+              } else {
+                if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+                else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+              }
+            } catch (e) {}
+            break;
+          case "wakelock":
+            if ("wakeLock" in navigator && d.enabled && !wakeLockSentinel) {
+              navigator.wakeLock.request("screen").then(function (s) { wakeLockSentinel = s; }).catch(function () {});
+            }
+            break;
+          case "export_pdf_a4":
+            openPdfA4Report(d);
+            break;
+          case "export_txt":
+            try {
+              var blob = new Blob([d.text || ""], { type: "text/plain;charset=utf-8" });
+              var url = URL.createObjectURL(blob);
+              var a = document.createElement("a");
+              a.href = url;
+              a.download = d.filename || "BeritaAcara_ORADO.txt";
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+            } catch (e) {}
+            break;
+          case "save_archive":
+            try {
+              localStorage.setItem("orado_match_archive", JSON.stringify(d.archive || []));
+            } catch (e) {}
+            break;
+        }
+      };
+
+      function pollHash() {
+        try {
+          var h = window.location.hash || "";
+          if (h.indexOf("#orado_cmd=") === 0) {
+            var raw = decodeURIComponent(h.slice("#orado_cmd=".length));
+            window.oradoBridge(JSON.parse(raw));
+          }
+        } catch (e) {}
+      }
+
+      window.addEventListener("hashchange", pollHash);
+      if (typeof BroadcastChannel !== "undefined") {
+        var bc = new BroadcastChannel("orado_bridge_channel");
+        bc.onmessage = function (ev) { if (ev && ev.data) window.oradoBridge(ev.data); };
+      }
+      setInterval(function () {
+        pollHash();
+        while (window.__oradoPendingQueue && window.__oradoPendingQueue.length > 0) {
+          window.oradoBridge(window.__oradoPendingQueue.shift());
+        }
+      }, 50);
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

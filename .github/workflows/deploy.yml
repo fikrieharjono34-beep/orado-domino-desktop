@@ -26,16 +26,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: "stable"
-
       - name: Install Flet
         run: pip install --upgrade pip flet
 
       - name: Build Flet Web
-        run: flet build web --base-url "/${{ github.event.repository.name }}/"
+        run: printf 'y\ny\ny\n' | flet build web --base-url "/${{ github.event.repository.name }}/"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
